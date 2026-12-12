@@ -108,8 +108,8 @@ object DigestBuilder {
 
             Cette veille s'intitule « $chatTitle ». Garde ce libellé visible au début de ton résumé afin que cette discussion reste facilement identifiable dans l'historique ChatGPT.
 
-            Je veux une veille concise de ces discussions Discord récupérées via Beeper.
-            Fais un condensé JOUR PAR JOUR et SALON PAR SALON.
+            Je veux une veille concise de ces discussions récupérées via Beeper, quelle que soit leur messagerie d’origine.
+            Fais un condensé JOUR PAR JOUR et CONVERSATION PAR CONVERSATION, en conservant la source (Discord, WhatsApp, Telegram, Signal, etc.) lorsqu’elle est indiquée.
             Pour chaque bloc, distingue :
             - sujets discutés ;
             - informations ou liens importants ;
