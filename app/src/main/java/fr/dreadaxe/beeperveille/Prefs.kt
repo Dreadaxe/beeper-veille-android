@@ -80,7 +80,16 @@ object Prefs {
                             periodIndex = o.optInt("periodIndex", 0),
                             includeContext = o.optBoolean("includeContext", true),
                             autoEnabled = o.optBoolean("autoEnabled", false),
-                            intervalHours = o.optLong("intervalHours", 6L)
+                            intervalHours = o.optLong("intervalHours", 6L),
+                            protocols = buildSet {
+                                val p = o.optJSONArray("protocols")
+                                if (p == null || p.length() == 0) {
+                                    add("discord")
+                                } else {
+                                    for (k in 0 until p.length()) add(p.optString(k))
+                                }
+                            },
+                            groupOnly = o.optBoolean("groupOnly", true)
                         )
                     )
                 }
@@ -115,6 +124,8 @@ object Prefs {
                 put("includeContext", w.includeContext)
                 put("autoEnabled", w.autoEnabled)
                 put("intervalHours", w.intervalHours)
+                put("protocols", JSONArray(w.protocols.toList()))
+                put("groupOnly", w.groupOnly)
             })
         }
         p(context).edit().putString(SAVED_WATCHES, arr.toString()).apply()
