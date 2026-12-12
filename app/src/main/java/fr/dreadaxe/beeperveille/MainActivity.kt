@@ -14,6 +14,7 @@ import android.text.SpannableStringBuilder
 import android.text.style.StyleSpan
 import android.graphics.Typeface
 import android.os.Bundle
+import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
@@ -81,8 +82,11 @@ class MainActivity : AppCompatActivity() {
             listOf("Toutes les heures", "Toutes les 6 h", "Toutes les 12 h", "Toutes les 24 h"))
         val savedHours = Prefs.intervalHours(this)
         b.watchIntervalSpinner.setSelection(listOf(1L,6L,12L,24L).indexOf(savedHours).coerceAtLeast(0))
-        b.keywordsInput.setText(Prefs.keywords(this))
+        b.sourceDiscord.isChecked = true
+        b.groupOnlyCheck.isChecked = true
         b.watchSwitch.isChecked = false
+        b.keywordFilterCheck.isChecked = false
+        updateAdvancedVisibility()
 
         WorkManager.getInstance(this).cancelUniqueWork(WORK_NAME)
         renderSavedWatches()
@@ -90,14 +94,24 @@ class MainActivity : AppCompatActivity() {
         b.searchRooms.doAfterTextChanged { renderRooms(it?.toString().orEmpty()) }
         b.reloadRoomsButton.setOnClickListener { loadRooms() }
         b.newWatchButton.setOnClickListener { newWatch() }
+        b.cancelEditButton.setOnClickListener { closeEditor() }
         b.saveWatchButton.setOnClickListener { saveCurrentWatch() }
         b.loadButton.setOnClickListener { loadWatch(activeWatchId) }
         b.copyButton.setOnClickListener { copyExport() }
         b.shareButton.setOnClickListener { shareExport() }
         b.exportButton.setOnClickListener { exportTxt() }
         b.shareChatgptButton.setOnClickListener { shareToChatGpt() }
-        b.watchSwitch.setOnCheckedChangeListener { _, _ -> }
-        b.watchIntervalSpinner.setOnItemSelectedListener(SimpleItemSelectedListener { })
+        b.roomsHeaderButton.setOnClickListener { toggleRoomsPicker() }
+        b.keywordFilterCheck.setOnCheckedChangeListener { _, _ -> updateAdvancedVisibility() }
+        b.watchSwitch.setOnCheckedChangeListener { _, _ -> updateAdvancedVisibility() }
+        b.groupOnlyCheck.setOnCheckedChangeListener { _, _ -> renderRooms(b.searchRooms.text?.toString().orEmpty()) }
+
+        listOf(
+            b.sourceDiscord, b.sourceWhatsapp, b.sourceTelegram, b.sourceSignal,
+            b.sourceSlack, b.sourceGmessages, b.sourceBeeper, b.sourceOther
+        ).forEach { cb ->
+            cb.setOnCheckedChangeListener { _, _ -> renderRooms(b.searchRooms.text?.toString().orEmpty()) }
+        }
 
         requestBeeperAccess()
     }
