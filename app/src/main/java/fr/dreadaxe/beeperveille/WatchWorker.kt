@@ -84,7 +84,7 @@ class WatchWorker(appContext: Context, params: WorkerParameters) : CoroutineWork
     ) {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Veilles Discord", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CHANNEL, "Veilles Beeper", NotificationManager.IMPORTANCE_DEFAULT)
         )
 
         val text = if (words.isEmpty()) {
@@ -123,7 +123,7 @@ class WatchWorker(appContext: Context, params: WorkerParameters) : CoroutineWork
 
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Veille Discord — $title")
+            .setContentTitle("Veille Beeper — $title")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openPending)
