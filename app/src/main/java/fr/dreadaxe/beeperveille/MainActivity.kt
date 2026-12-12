@@ -143,7 +143,7 @@ class MainActivity : AppCompatActivity() {
         pendingNotificationUntil = null
         pendingAutoChatGpt = false
 
-        watchId?.let { Prefs.getWatch(this, it) }?.let { applyWatchConfig(it) }
+        watchId?.let { Prefs.getWatch(this, it) }?.let { applyWatchConfig(it, showEditor = false) }
         loadWatch(watchId, since, until, autoChat)
     }
 
