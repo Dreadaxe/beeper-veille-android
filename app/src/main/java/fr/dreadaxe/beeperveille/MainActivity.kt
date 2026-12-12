@@ -380,14 +380,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun effectiveRoomMap(): Map<String, BeeperRoom> {
         return roomMap.mapValues { (_, room) ->
-            val server = roomServerLabel(room)
+            val isDiscord = room.protocol.equals("discord", true)
+            val server = if (isDiscord) roomServerLabel(room) else ""
             val channel = room.title.removePrefix("#")
-            val display = if (server.isNotBlank()) {
-                "$server › #$channel"
-            } else {
-                "#$channel [${shortRoomId(room.roomId)}]"
+            val conversation = when {
+                isDiscord && server.isNotBlank() -> "$server › #$channel"
+                isDiscord -> "#$channel [${shortRoomId(room.roomId)}]"
+                else -> room.title
             }
-            room.copy(title = display)
+            room.copy(title = "${protocolDisplayName(room.protocol)} • $conversation")
         }
     }
 
@@ -451,8 +452,9 @@ class MainActivity : AppCompatActivity() {
         saveRoomSelection()
         val selected = Prefs.selectedRooms(this)
         if (selected.isEmpty()) { toast("Choisis au moins un salon."); return }
-        loadedWords = DigestBuilder.keywords(b.keywordsInput.text?.toString().orEmpty())
-        Prefs.setKeywords(this, b.keywordsInput.text?.toString().orEmpty())
+        val keywordText = if (b.keywordFilterCheck.isChecked) b.keywordsInput.text?.toString().orEmpty() else ""
+        loadedWords = DigestBuilder.keywords(keywordText)
+        Prefs.setKeywords(this, keywordText)
         b.statusText.text = "Récupération des messages…"
         b.loadButton.isEnabled = false
         lifecycleScope.launch {
@@ -508,6 +510,8 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val hasMessages = loadedMessages.isNotEmpty()
+                b.resultPanel.visibility = View.VISIBLE
+                b.resultTitle.text = "Résultat — ${currentWatchLabel()}"
                 b.copyButton.isEnabled = hasMessages
                 b.shareButton.isEnabled = hasMessages
                 b.exportButton.isEnabled = hasMessages
