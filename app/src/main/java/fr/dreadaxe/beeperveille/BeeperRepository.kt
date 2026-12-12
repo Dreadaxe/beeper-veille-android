@@ -16,28 +16,12 @@ class BeeperRepository(private val resolver: ContentResolver) {
     @Volatile var lastChatColumns: Set<String> = emptySet()
         private set
 
-    suspend fun listDiscordRooms(limit: Int = 1000): List<BeeperRoom> = withContext(Dispatchers.IO) {
+    suspend fun listRooms(limit: Int = 3000): List<BeeperRoom> = withContext(Dispatchers.IO) {
         usedFallbackScan = false
-
-        // Fast path documented by Beeper.
-        val filtered = readChats(limit = limit, protocol = "discord")
-        if (filtered.isNotEmpty()) {
-            lastRawChatCount = filtered.size
-            lastProtocols = filtered.map { it.protocol }.filter { it.isNotBlank() }.toSet()
-            return@withContext filtered.distinctBy { it.roomId }.sortedByDescending { it.timestamp }
-        }
-
-        // Some Beeper builds/accounts may return 0 rows for protocol filtering.
-        // Fall back to an unfiltered scan and detect Discord client-side.
-        usedFallbackScan = true
         val all = readChats(limit = limit, protocol = null)
         lastRawChatCount = all.size
         lastProtocols = all.map { it.protocol }.filter { it.isNotBlank() }.toSet()
-
-        all.filter { room ->
-            room.protocol.contains("discord", ignoreCase = true) ||
-                room.roomId.contains("discord", ignoreCase = true)
-        }.distinctBy { it.roomId }.sortedByDescending { it.timestamp }
+        all.distinctBy { it.roomId }.sortedByDescending { it.timestamp }
     }
 
     private fun readChats(limit: Int, protocol: String?): List<BeeperRoom> {
@@ -60,6 +44,7 @@ class BeeperRepository(private val resolver: ContentResolver) {
                 val unreadIdx = c.getColumnIndexOrThrow("unreadCount")
                 val tsIdx = c.getColumnIndexOrThrow("timestamp")
                 val previewIdx = c.getColumnIndex("messagePreview")
+                val chatTypeIdx = c.getColumnIndex("type")
                 lastChatColumns = c.columnNames.toSet()
 
                 val contextColumns = listOf(
@@ -82,7 +67,8 @@ class BeeperRepository(private val resolver: ContentResolver) {
                         unreadCount = c.getInt(unreadIdx),
                         timestamp = normalizeTimestamp(c.getLong(tsIdx)),
                         messagePreview = if (previewIdx >= 0) c.getString(previewIdx).orEmpty() else "",
-                        contextLabel = contextLabel
+                        contextLabel = contextLabel,
+                        chatType = if (chatTypeIdx >= 0) c.getString(chatTypeIdx).orEmpty() else ""
                     )
                 }
             }
