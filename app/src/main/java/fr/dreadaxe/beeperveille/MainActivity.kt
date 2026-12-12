@@ -213,18 +213,25 @@ class MainActivity : AppCompatActivity() {
         val selected = Prefs.selectedRooms(this)
         b.roomsContainer.removeAllViews()
         val q = query.trim()
+        val wantedProtocols = currentProtocols()
 
-        val duplicateTitles = allRooms
+        val candidates = allRooms.filter { room ->
+            protocolSelected(room.protocol, wantedProtocols) &&
+                (!b.groupOnlyCheck.isChecked || room.chatType.isBlank() || room.chatType.equals("group", true))
+        }
+
+        val duplicateTitles = candidates
             .groupingBy { it.title.removePrefix("#").lowercase(Locale.FRENCH) }
             .eachCount()
 
-        val matching = allRooms.filter { room ->
+        val matching = candidates.filter { room ->
             if (q.isBlank()) true
             else listOf(
                 room.title,
                 room.contextLabel,
                 Prefs.roomAlias(this, room.roomId),
                 room.messagePreview,
+                protocolDisplayName(room.protocol),
                 shortRoomId(room.roomId)
             ).any { it.contains(q, true) }
         }
@@ -236,82 +243,130 @@ class MainActivity : AppCompatActivity() {
             )
         } else matching
 
-        val displayLimit = if (q.isBlank()) 80 else 250
+        val displayLimit = if (q.isBlank()) 60 else 200
         val filtered = ordered.take(displayLimit)
 
         filtered.forEach { room ->
-            val server = roomServerLabel(room)
+            val isDiscord = room.protocol.equals("discord", true)
+            val server = if (isDiscord) roomServerLabel(room) else ""
             val channel = room.title.removePrefix("#")
             val isDuplicate = (duplicateTitles[channel.lowercase(Locale.FRENCH)] ?: 0) > 1
 
-            val primary = if (server.isNotBlank()) {
-                "$server  ›  #$channel"
-            } else {
-                "#$channel"
+            val primaryName = when {
+                isDiscord && server.isNotBlank() -> "$server › #$channel"
+                isDiscord -> "#$channel"
+                else -> room.title
             }
+            val primary = "${protocolDisplayName(room.protocol)} • $primaryName"
 
             val preview = room.messagePreview
                 .replace(Regex("\\s+"), " ")
                 .trim()
                 .takeIf { it.isNotBlank() }
-                ?.let { if (it.length <= 70) it else it.take(69) + "…" }
+                ?.let { if (it.length <= 62) it else it.take(61) + "…" }
 
             val secondary = buildList {
                 if (room.unreadCount > 0) add("${room.unreadCount} non lu(s)")
-                if (isDuplicate && server.isBlank()) add("⚠ serveur à préciser")
-                if (Prefs.roomUrl(this@MainActivity, room.roomId).isNotBlank()) add("🔗")
+                if (isDiscord && isDuplicate && server.isBlank()) add("⚠ serveur à préciser")
                 preview?.let { add(it) }
-                if (isDuplicate && server.isBlank()) add("ID ${shortRoomId(room.roomId)}")
-            }.joinToString("  •  ")
+            }.joinToString(" • ")
 
             val styled = SpannableStringBuilder().apply {
-                val start = length
+                val p0 = length
                 append(primary)
-                setSpan(
-                    StyleSpan(Typeface.BOLD),
-                    start,
-                    length,
-                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-                if (secondary.isNotBlank()) {
-                    append("\n")
-                    append(secondary)
-                }
+                setSpan(StyleSpan(Typeface.BOLD), p0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (secondary.isNotBlank()) append("\n").append(secondary)
             }
 
             val cb = CheckBox(this).apply {
                 text = styled
-                maxLines = 3
+                maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 tag = room.roomId
                 isChecked = selected.contains(room.roomId)
-                setOnCheckedChangeListener { _, _ -> saveRoomSelection() }
-                setOnLongClickListener {
-                    editRoomAlias(room)
-                    true
+                setOnCheckedChangeListener { _, _ ->
+                    saveRoomSelection()
+                    updateRoomsHeader()
+                }
+                if (isDiscord) {
+                    setOnLongClickListener {
+                        editRoomAlias(room)
+                        true
+                    }
                 }
             }
             b.roomsContainer.addView(cb)
         }
 
-        if (filtered.isEmpty() && allRooms.isNotEmpty()) {
-            val cb = CheckBox(this).apply {
-                text = "Aucun salon ne correspond à « $query »"
-                isEnabled = false
+        if (filtered.isEmpty()) {
+            val info = android.widget.TextView(this).apply {
+                text = if (allRooms.isEmpty()) {
+                    "Aucune conversation chargée."
+                } else {
+                    "Aucune conversation ne correspond aux sources et filtres choisis."
+                }
+                setPadding(12, 12, 12, 12)
             }
-            b.roomsContainer.addView(cb)
+            b.roomsContainer.addView(info)
         } else if (ordered.size > filtered.size) {
             val info = android.widget.TextView(this).apply {
-                val hidden = ordered.size - filtered.size
-                text = if (q.isBlank()) {
-                    "Affichage de ${filtered.size} salons sur ${ordered.size}. Utilise la recherche pour retrouver les ${hidden} autres."
-                } else {
-                    "${hidden} autre(s) résultat(s) non affiché(s). Affine la recherche."
-                }
-                setPadding(12, 12, 12, 18)
+                text = "Affichage de ${filtered.size} sur ${ordered.size}. Utilise la recherche pour affiner."
+                setPadding(12, 10, 12, 14)
             }
             b.roomsContainer.addView(info)
         }
+        updateRoomsHeader()
+    }
+
+    private fun currentProtocols(): Set<String> = buildSet {
+        if (b.sourceDiscord.isChecked) add("discord")
+        if (b.sourceWhatsapp.isChecked) add("whatsapp")
+        if (b.sourceTelegram.isChecked) add("telegram")
+        if (b.sourceSignal.isChecked) add("signal")
+        if (b.sourceSlack.isChecked) add("slack")
+        if (b.sourceGmessages.isChecked) add("gmessages")
+        if (b.sourceBeeper.isChecked) add("beeper")
+        if (b.sourceOther.isChecked) add("other")
+    }.ifEmpty { setOf("discord") }
+
+    private fun protocolSelected(protocolRaw: String, selected: Set<String>): Boolean {
+        val p = protocolRaw.lowercase(Locale.ROOT)
+        if (p in selected) return true
+        if ((p == "matrix" || p == "beeper") && "beeper" in selected) return true
+        return "other" in selected && p !in KNOWN_PROTOCOLS
+    }
+
+    private fun protocolDisplayName(protocolRaw: String): String = when (protocolRaw.lowercase(Locale.ROOT)) {
+        "discord" -> "Discord"
+        "whatsapp" -> "WhatsApp"
+        "telegram" -> "Telegram"
+        "signal" -> "Signal"
+        "slack" -> "Slack"
+        "gmessages" -> "Google Messages"
+        "beeper", "matrix" -> "Beeper"
+        else -> protocolRaw.ifBlank { "Autre" }
+    }
+
+    private fun updateRoomsHeader() {
+        val count = Prefs.selectedRooms(this).size
+        val suffix = if (b.roomsPickerContainer.visibility == View.VISIBLE) "▾" else "▸"
+        b.roomsHeaderButton.text = "Conversations ($count sélectionnée${if (count > 1) "s" else ""}) $suffix"
+    }
+
+    private fun toggleRoomsPicker() {
+        b.roomsPickerContainer.visibility =
+            if (b.roomsPickerContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        updateRoomsHeader()
+    }
+
+    private fun updateAdvancedVisibility() {
+        b.keywordOptionsContainer.visibility = if (b.keywordFilterCheck.isChecked) View.VISIBLE else View.GONE
+        b.automationOptionsContainer.visibility = if (b.watchSwitch.isChecked) View.VISIBLE else View.GONE
+    }
+
+    private fun closeEditor() {
+        b.configPanel.visibility = View.GONE
+        activeWatchId = null
     }
 
     private fun roomServerLabel(room: BeeperRoom): String {
