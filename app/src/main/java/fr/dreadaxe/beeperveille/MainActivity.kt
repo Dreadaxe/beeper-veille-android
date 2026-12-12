@@ -610,15 +610,31 @@ class MainActivity : AppCompatActivity() {
             Prefs.getWatch(this, id)?.name?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
         }
         b.watchNameInput.text?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
-        if (loadedWords.isNotEmpty()) return loadedWords.take(3).joinToString(" + ")
         val roomNames = loadedMessages.mapNotNull { effectiveRoomMap()[it.roomId]?.title }.distinct()
         if (roomNames.size == 1) return roomNames.first()
-        return "Veille Discord"
+        return "Veille Beeper"
+    }
+
+    private fun currentPeriodLabel(): String =
+        PERIOD_LABELS.getOrElse(b.periodSpinner.selectedItemPosition) { "Période personnalisée" }
+
+    private fun currentSourceLabel(): String {
+        val labels = currentProtocols().filterNot { it == "other" }.map { protocolDisplayName(it) }.distinct()
+        return when {
+            "other" in currentProtocols() && labels.isEmpty() -> "Autres"
+            "other" in currentProtocols() -> (labels + "Autres").joinToString("+")
+            labels.size <= 2 -> labels.joinToString("+")
+            else -> "Multi-sources"
+        }.ifBlank { "Beeper" }
     }
 
     private fun currentChatTitle(): String {
-        val date = SimpleDateFormat("dd/MM/yyyy", Locale.FRENCH).format(Date())
-        return "VEILLE DISCORD — ${currentWatchLabel()} — $date"
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.FRENCH).format(Date())
+        val filter = if (loadedWords.isNotEmpty()) {
+            " — filtre " + loadedWords.take(3).joinToString("+")
+        } else ""
+        return "VEILLE — $date — ${currentWatchLabel()} — ${currentSourceLabel()} — ${currentPeriodLabel()}$filter"
+            .take(140)
     }
 
     private fun shareToChatGpt() {
