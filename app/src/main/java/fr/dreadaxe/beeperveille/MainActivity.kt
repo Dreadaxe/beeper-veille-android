@@ -661,54 +661,83 @@ class MainActivity : AppCompatActivity() {
 
     private fun newWatch() {
         activeWatchId = null
+        b.editorTitle.text = "Nouvelle veille"
+        b.saveWatchButton.text = "Enregistrer la veille"
         b.watchNameInput.setText("")
         Prefs.setSelectedRooms(this, emptySet())
+        setSourceChecks(setOf("discord"))
+        b.groupOnlyCheck.isChecked = true
         b.keywordsInput.setText("")
+        b.keywordFilterCheck.isChecked = false
         b.periodSpinner.setSelection(0)
         b.contextCheck.isChecked = true
         b.watchSwitch.isChecked = false
         b.watchIntervalSpinner.setSelection(1)
-        renderRooms(b.searchRooms.text?.toString().orEmpty())
-        toast("Nouvelle veille : choisis les salons et paramètres.")
+        b.roomsPickerContainer.visibility = View.GONE
+        b.configPanel.visibility = View.VISIBLE
+        updateAdvancedVisibility()
+        renderRooms("")
+        b.root.post { b.root.smoothScrollTo(0, b.configPanel.top) }
     }
 
     private fun renderSavedWatches() {
         b.savedWatchesContainer.removeAllViews()
         val watches = Prefs.savedWatches(this)
         if (watches.isEmpty()) {
-            val empty = android.widget.TextView(this).apply { text = "Aucune veille enregistrée." }
+            val empty = android.widget.TextView(this).apply {
+                text = "Aucune veille enregistrée. Crée-en une pour retrouver ses réglages et l’automatiser."
+                setPadding(4, 8, 4, 8)
+            }
             b.savedWatchesContainer.addView(empty)
             return
         }
 
         watches.forEach { watch ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(4, 8, 4, 10)
+            }
+
+            val title = android.widget.TextView(this).apply {
+                text = watch.name
+                textSize = 17f
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            val meta = android.widget.TextView(this).apply {
+                val auto = if (watch.autoEnabled) "Auto ${watch.intervalHours} h" else "Manuelle"
+                text = "${watchSourceLabel(watch)} • ${watchPeriodLabel(watch)} • $auto • ${watch.roomIds.size} conversation(s)"
+            }
+
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val run = Button(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                val mode = if (watch.autoEnabled) "AUTO ${watch.intervalHours} h" else "MANUEL"
-                text = "▶  ${watch.name}  •  $mode"
+                text = "▶ Lancer"
                 setOnClickListener {
-                    applyWatchConfig(watch)
+                    applyWatchConfig(watch, showEditor = false)
                     loadWatch(watch.id)
                 }
-                setOnLongClickListener {
-                    applyWatchConfig(watch)
-                    toast("Veille « ${watch.name} » chargée pour modification.")
-                    true
-                }
+            }
+            val edit = Button(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                text = "Modifier"
+                setOnClickListener { applyWatchConfig(watch, showEditor = true) }
             }
             val del = Button(this).apply {
                 text = "×"
                 setOnClickListener {
                     WorkManager.getInstance(this@MainActivity).cancelUniqueWork(savedWorkName(watch.id))
                     Prefs.deleteWatch(this@MainActivity, watch.id)
-                    if (activeWatchId == watch.id) activeWatchId = null
+                    if (activeWatchId == watch.id) closeEditor()
                     renderSavedWatches()
                 }
             }
-            row.addView(run)
-            row.addView(del)
-            b.savedWatchesContainer.addView(row)
+            actions.addView(run)
+            actions.addView(edit)
+            actions.addView(del)
+            card.addView(title)
+            card.addView(meta)
+            card.addView(actions)
+            b.savedWatchesContainer.addView(card)
         }
     }
 
@@ -721,38 +750,75 @@ class MainActivity : AppCompatActivity() {
         }
         val rooms = Prefs.selectedRooms(this)
         if (rooms.isEmpty()) {
-            toast("Choisis au moins un salon.")
+            toast("Choisis au moins une conversation.")
             return
         }
         val hours = listOf(1L, 6L, 12L, 24L)[b.watchIntervalSpinner.selectedItemPosition.coerceIn(0, 3)]
         val id = activeWatchId ?: UUID.randomUUID().toString()
+        val keywordText = if (b.keywordFilterCheck.isChecked) b.keywordsInput.text?.toString().orEmpty() else ""
         val watch = WatchConfig(
             id = id,
             name = name,
             roomIds = rooms,
-            keywords = b.keywordsInput.text?.toString().orEmpty(),
+            keywords = keywordText,
             periodIndex = currentPeriodCode(),
             includeContext = b.contextCheck.isChecked,
             autoEnabled = b.watchSwitch.isChecked,
-            intervalHours = hours
+            intervalHours = hours,
+            protocols = currentProtocols(),
+            groupOnly = b.groupOnlyCheck.isChecked
         )
         Prefs.saveWatch(this, watch)
         activeWatchId = id
         scheduleSavedWatch(watch)
         renderSavedWatches()
+        b.configPanel.visibility = View.GONE
         toast("Veille « $name » enregistrée.")
     }
 
-    private fun applyWatchConfig(watch: WatchConfig) {
+    private fun applyWatchConfig(watch: WatchConfig, showEditor: Boolean = true) {
         activeWatchId = watch.id
+        b.editorTitle.text = "Modifier — ${watch.name}"
+        b.saveWatchButton.text = "Enregistrer les modifications"
         b.watchNameInput.setText(watch.name)
         Prefs.setSelectedRooms(this, watch.roomIds)
+        setSourceChecks(watch.protocols)
+        b.groupOnlyCheck.isChecked = watch.groupOnly
         b.keywordsInput.setText(watch.keywords)
+        b.keywordFilterCheck.isChecked = watch.keywords.isNotBlank()
         b.periodSpinner.setSelection(PERIOD_CODES.indexOf(watch.periodIndex).takeIf { it >= 0 } ?: 0)
         b.contextCheck.isChecked = watch.includeContext
         b.watchSwitch.isChecked = watch.autoEnabled
         b.watchIntervalSpinner.setSelection(listOf(1L, 6L, 12L, 24L).indexOf(watch.intervalHours).coerceAtLeast(0))
-        renderRooms(b.searchRooms.text?.toString().orEmpty())
+        b.roomsPickerContainer.visibility = View.GONE
+        b.configPanel.visibility = if (showEditor) View.VISIBLE else View.GONE
+        updateAdvancedVisibility()
+        renderRooms("")
+        if (showEditor) b.root.post { b.root.smoothScrollTo(0, b.configPanel.top) }
+    }
+
+    private fun setSourceChecks(protocols: Set<String>) {
+        b.sourceDiscord.isChecked = "discord" in protocols
+        b.sourceWhatsapp.isChecked = "whatsapp" in protocols
+        b.sourceTelegram.isChecked = "telegram" in protocols
+        b.sourceSignal.isChecked = "signal" in protocols
+        b.sourceSlack.isChecked = "slack" in protocols
+        b.sourceGmessages.isChecked = "gmessages" in protocols
+        b.sourceBeeper.isChecked = "beeper" in protocols || "matrix" in protocols
+        b.sourceOther.isChecked = "other" in protocols
+        if (protocols.isEmpty()) b.sourceDiscord.isChecked = true
+    }
+
+    private fun watchSourceLabel(watch: WatchConfig): String {
+        val labels = watch.protocols.map {
+            if (it == "other") "Autres" else protocolDisplayName(it)
+        }.distinct()
+        return if (labels.size <= 2) labels.joinToString("+") else "Multi-sources"
+    }
+
+    private fun watchPeriodLabel(watch: WatchConfig): String {
+        val idx = PERIOD_CODES.indexOf(watch.periodIndex)
+        return PERIOD_LABELS.getOrElse(idx) { "Période" }
     }
 
     private fun scheduleSavedWatch(watch: WatchConfig) {
