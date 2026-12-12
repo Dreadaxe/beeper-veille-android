@@ -185,19 +185,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadRooms() {
-        b.statusText.text = "Lecture des salons Discord depuis Beeper…"
+        b.statusText.text = "Récupération des conversations Beeper…"
         lifecycleScope.launch {
             try {
-                val diagnostic = diagnoseBeeper()
-                allRooms = repo.listDiscordRooms()
+                allRooms = repo.listRooms()
                 roomMap = allRooms.associateBy { it.roomId }
                 renderRooms(b.searchRooms.text?.toString().orEmpty())
+                val sources = repo.lastProtocols
+                    .map { protocolDisplayName(it) }
+                    .distinct()
+                    .sorted()
+                    .joinToString(", ")
                 b.statusText.text = if (allRooms.isNotEmpty()) {
-                    val mode = if (repo.usedFallbackScan) " (détection de secours)" else ""
-                    "${allRooms.size} salon(s) Discord trouvé(s).$mode\n$diagnostic"
+                    "${allRooms.size} conversation(s) disponible(s)" +
+                        if (sources.isNotBlank()) " • $sources" else ""
                 } else {
-                    val protocols = repo.lastProtocols.sorted().joinToString(", ").ifBlank { "aucun protocole visible" }
-                    "0 salon Discord. Beeper a renvoyé ${repo.lastRawChatCount} conversation(s). Protocoles vus : $protocols\n$diagnostic"
+                    "Aucune conversation Beeper accessible. ${diagnoseBeeper()}"
                 }
                 handlePendingNotificationLaunch()
             } catch (e: Throwable) {
