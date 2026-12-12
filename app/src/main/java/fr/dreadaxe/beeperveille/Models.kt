@@ -7,7 +7,8 @@ data class BeeperRoom(
     val unreadCount: Int,
     val timestamp: Long,
     val messagePreview: String = "",
-    val contextLabel: String = ""
+    val contextLabel: String = "",
+    val chatType: String = ""
 )
 
 data class BeeperMessage(
@@ -32,5 +33,7 @@ data class WatchConfig(
     val periodIndex: Int,
     val includeContext: Boolean,
     val autoEnabled: Boolean,
-    val intervalHours: Long
+    val intervalHours: Long,
+    val protocols: Set<String> = setOf("discord"),
+    val groupOnly: Boolean = true
 )
