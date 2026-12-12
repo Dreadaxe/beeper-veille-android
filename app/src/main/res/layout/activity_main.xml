@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true">
@@ -21,14 +22,15 @@
             android:id="@+id/statusText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
             android:text="Connexion à Beeper…" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:text="Veilles enregistrées"
+            android:text="Mes veilles"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
         <LinearLayout
@@ -37,169 +39,302 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
 
-        <EditText
-            android:id="@+id/watchNameInput"
+        <Button
+            android:id="@+id/newWatchButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Nom de la veille (ex. Halflings)"
-            android:inputType="text" />
+            android:layout_marginTop="8dp"
+            android:text="+ Nouvelle veille" />
 
         <LinearLayout
+            android:id="@+id/configPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:layout_marginTop="18dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/editorTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Nouvelle veille"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/watchNameInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Nom de la veille (ex. Lore, Halflings…)"
+                android:inputType="text" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Sources"
+                android:textStyle="bold" />
+
+            <GridLayout
+                android:id="@+id/sourcesGrid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:columnCount="2">
+
+                <CheckBox
+                    android:id="@+id/sourceDiscord"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:checked="true"
+                    android:text="Discord" />
+
+                <CheckBox
+                    android:id="@+id/sourceWhatsapp"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:text="WhatsApp" />
+
+                <CheckBox
+                    android:id="@+id/sourceTelegram"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:text="Telegram" />
+
+                <CheckBox
+                    android:id="@+id/sourceSignal"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:text="Signal" />
+
+                <CheckBox
+                    android:id="@+id/sourceSlack"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:text="Slack" />
+
+                <CheckBox
+                    android:id="@+id/sourceGmessages"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:text="Google Messages" />
+
+                <CheckBox
+                    android:id="@+id/sourceBeeper"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:text="Beeper / Matrix" />
+
+                <CheckBox
+                    android:id="@+id/sourceOther"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:text="Autres" />
+            </GridLayout>
+
+            <CheckBox
+                android:id="@+id/groupOnlyCheck"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="Afficher seulement les discussions de groupe" />
 
             <Button
-                android:id="@+id/newWatchButton"
-                android:layout_width="0dp"
+                android:id="@+id/roomsHeaderButton"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Nouvelle" />
+                android:text="Conversations (0 sélectionnée) ▸" />
+
+            <LinearLayout
+                android:id="@+id/roomsPickerContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/searchRooms"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Rechercher une conversation"
+                    android:inputType="text" />
+
+                <LinearLayout
+                    android:id="@+id/roomsContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <Button
+                    android:id="@+id/reloadRoomsButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Actualiser les conversations" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Période"
+                android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/periodSpinner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <CheckBox
+                android:id="@+id/keywordFilterCheck"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Filtrer par mots-clés (facultatif)" />
+
+            <LinearLayout
+                android:id="@+id/keywordOptionsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/keywordsInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Mots-clés séparés par des virgules"
+                    android:inputType="text" />
+
+                <CheckBox
+                    android:id="@+id/contextCheck"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="Inclure 2 messages avant/après chaque occurrence" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/watchSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Veille automatique avec notification" />
+
+            <LinearLayout
+                android:id="@+id/automationOptionsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Fréquence" />
+
+                <Spinner
+                    android:id="@+id/watchIntervalSpinner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
 
             <Button
-                android:id="@+id/saveWatchButton"
-                android:layout_width="0dp"
+                android:id="@+id/loadButton"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="2"
-                android:text="Enregistrer cette veille" />
+                android:layout_marginTop="10dp"
+                android:text="▶ Lancer maintenant" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/cancelEditButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Annuler" />
+
+                <Button
+                    android:id="@+id/saveWatchButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="2"
+                    android:text="Enregistrer la veille" />
+            </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/resultPanel"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:text="Recherche ponctuelle / configuration"
-            android:textStyle="bold" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <EditText
-            android:id="@+id/searchRooms"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:hint="Rechercher un salon Discord"
-            android:inputType="text" />
+            <TextView
+                android:id="@+id/resultTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Résultat"
+                android:textSize="18sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Salons suivis"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:id="@+id/roomsContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
-
-        <Button
-            android:id="@+id/reloadRoomsButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Actualiser les salons" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="Période"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/periodSpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <EditText
-            android:id="@+id/keywordsInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:hint="Mots-clés, séparés par des virgules (facultatif)"
-            android:inputType="text" />
-
-        <CheckBox
-            android:id="@+id/contextCheck"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:checked="true"
-            android:text="Inclure 2 messages avant/après chaque mot-clé" />
-
-        <Button
-            android:id="@+id/loadButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Charger la veille" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            <TextView
+                android:id="@+id/digestText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:autoLink="web"
+                android:fontFamily="monospace"
+                android:linksClickable="true"
+                android:paddingTop="8dp"
+                android:text="Aucune veille chargée." />
 
             <Button
-                android:id="@+id/copyButton"
-                android:layout_width="0dp"
+                android:id="@+id/shareChatgptButton"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:enabled="false"
-                android:text="Copier" />
+                android:text="Résumer dans ChatGPT" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/copyButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:enabled="false"
+                    android:text="Copier" />
+
+                <Button
+                    android:id="@+id/shareButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:enabled="false"
+                    android:text="Partager" />
+            </LinearLayout>
 
             <Button
-                android:id="@+id/shareButton"
-                android:layout_width="0dp"
+                android:id="@+id/exportButton"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:enabled="false"
-                android:text="Partager" />
+                android:text="Exporter en TXT" />
         </LinearLayout>
-
-        <Button
-            android:id="@+id/exportButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:enabled="false"
-            android:text="Exporter en TXT" />
-
-        <Button
-            android:id="@+id/shareChatgptButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:enabled="false"
-            android:text="Résumer dans ChatGPT" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="Automatisation de cette veille"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/watchIntervalSpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <Switch
-            android:id="@+id/watchSwitch"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Activer les notifications de veille" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="Condensé local"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/digestText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:autoLink="web"
-            android:linksClickable="true"
-            android:paddingTop="8dp"
-            android:text="Aucune veille chargée." />
     </LinearLayout>
 </ScrollView>
