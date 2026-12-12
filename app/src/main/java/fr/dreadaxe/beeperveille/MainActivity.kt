@@ -895,6 +895,11 @@ class MainActivity : AppCompatActivity() {
             PERIOD_ALL
         )
 
+        private val KNOWN_PROTOCOLS = setOf(
+            "discord", "whatsapp", "telegram", "signal",
+            "slack", "gmessages", "beeper", "matrix"
+        )
+
         private val PERIOD_LABELS = listOf(
             "Depuis la dernière vérification",
             "Aujourd'hui",
