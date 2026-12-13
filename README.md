@@ -65,6 +65,23 @@ On peut aussi ouvrir le projet dans Android Studio et lancer `assembleDebug`.
 Installable releases must be signed with the project's private stable signing key.
 The key is intentionally **not stored in this public repository**.
 
-GitHub Actions now builds an unsigned release APK only. Before distribution, sign it
-with the private Beeper Veille signing keystore. Do not distribute randomly signed
-debug APKs: Android will reject them as updates because their signing certificate changes.
+GitHub Actions builds an unsigned release APK. Before distribution, the APK must be
+zip-aligned and signed with Android's `apksigner`, using APK Signature Scheme v2 or
+newer in addition to v1 when needed for compatibility.
+
+Do **not** distribute:
+- randomly signed debug APKs: the signing certificate changes and Android rejects updates;
+- APKs signed only with `jarsigner` / v1: apps targeting Android 11+ require v2 or higher.
+
+Typical release flow:
+
+```bash
+zipalign -p -f 4 app-release-unsigned.apk app-release-aligned.apk
+apksigner sign --ks BeeperVeille-signing.keystore \
+  --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+  --out BeeperVeille-release.apk app-release-aligned.apk
+apksigner verify --verbose --print-certs BeeperVeille-release.apk
+```
+
+Keep the keystore and its password private and backed up. Losing the signing key prevents
+future in-place updates of installations signed with that key.
