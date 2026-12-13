@@ -58,3 +58,13 @@ Le dépôt contient un workflow GitHub Actions (`.github/workflows/build-apk.yml
 - récupérer l'artefact `BeeperVeille-debug-apk`.
 
 On peut aussi ouvrir le projet dans Android Studio et lancer `assembleDebug`.
+
+
+## APK signing
+
+Installable releases must be signed with the project's private stable signing key.
+The key is intentionally **not stored in this public repository**.
+
+GitHub Actions now builds an unsigned release APK only. Before distribution, sign it
+with the private Beeper Veille signing keystore. Do not distribute randomly signed
+debug APKs: Android will reject them as updates because their signing certificate changes.
