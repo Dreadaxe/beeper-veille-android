@@ -78,10 +78,15 @@ class MainActivity : AppCompatActivity() {
             android.R.layout.simple_spinner_dropdown_item,
             PERIOD_LABELS
         )
-        b.watchIntervalSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            listOf("Toutes les heures", "Toutes les 6 h", "Toutes les 12 h", "Toutes les 24 h"))
+        b.watchIntervalSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            WATCH_INTERVAL_LABELS
+        )
         val savedHours = Prefs.intervalHours(this)
-        b.watchIntervalSpinner.setSelection(listOf(1L,6L,12L,24L).indexOf(savedHours).coerceAtLeast(0))
+        b.watchIntervalSpinner.setSelection(
+            WATCH_INTERVAL_HOURS.indexOf(savedHours).takeIf { it >= 0 } ?: 1
+        )
         b.sourceDiscord.isChecked = true
         b.groupOnlyCheck.isChecked = true
         b.watchSwitch.isChecked = false
@@ -704,7 +709,7 @@ class MainActivity : AppCompatActivity() {
                 setTypeface(typeface, Typeface.BOLD)
             }
             val meta = android.widget.TextView(this).apply {
-                val auto = if (watch.autoEnabled) "Auto ${watch.intervalHours} h" else "Manuelle"
+                val auto = if (watch.autoEnabled) "Auto ${watchIntervalLabel(watch.intervalHours)}" else "Manuelle"
                 text = "${watchSourceLabel(watch)} • ${watchPeriodLabel(watch)} • $auto • ${watch.roomIds.size} conversation(s)"
             }
 
@@ -753,7 +758,7 @@ class MainActivity : AppCompatActivity() {
             toast("Choisis au moins une conversation.")
             return
         }
-        val hours = listOf(1L, 6L, 12L, 24L)[b.watchIntervalSpinner.selectedItemPosition.coerceIn(0, 3)]
+        val hours = WATCH_INTERVAL_HOURS[b.watchIntervalSpinner.selectedItemPosition.coerceIn(0, WATCH_INTERVAL_HOURS.lastIndex)]
         val id = activeWatchId ?: UUID.randomUUID().toString()
         val keywordText = if (b.keywordFilterCheck.isChecked) b.keywordsInput.text?.toString().orEmpty() else ""
         val watch = WatchConfig(
@@ -789,7 +794,9 @@ class MainActivity : AppCompatActivity() {
         b.periodSpinner.setSelection(PERIOD_CODES.indexOf(watch.periodIndex).takeIf { it >= 0 } ?: 0)
         b.contextCheck.isChecked = watch.includeContext
         b.watchSwitch.isChecked = watch.autoEnabled
-        b.watchIntervalSpinner.setSelection(listOf(1L, 6L, 12L, 24L).indexOf(watch.intervalHours).coerceAtLeast(0))
+        b.watchIntervalSpinner.setSelection(
+            WATCH_INTERVAL_HOURS.indexOf(watch.intervalHours).takeIf { it >= 0 } ?: 1
+        )
         b.roomsPickerContainer.visibility = View.GONE
         b.configPanel.visibility = if (showEditor) View.VISIBLE else View.GONE
         updateAdvancedVisibility()
@@ -842,6 +849,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun savedWorkName(id: String) = "beeper_saved_watch_$id"
 
+    private fun watchIntervalLabel(hours: Long): String = when (hours) {
+        1L -> "toutes les heures"
+        6L -> "toutes les 6 h"
+        12L -> "toutes les 12 h"
+        24L -> "tous les jours"
+        72L -> "tous les 3 jours"
+        96L -> "tous les 4 jours"
+        168L -> "toutes les semaines"
+        else -> "toutes les $hours h"
+    }
+
     private fun configureWatch(enabled: Boolean) {
         saveRoomSelection()
         Prefs.setKeywords(this, b.keywordsInput.text?.toString().orEmpty())
@@ -856,14 +874,14 @@ class MainActivity : AppCompatActivity() {
             toast("Choisis au moins un salon avant d'activer la veille.")
             return
         }
-        val hours = listOf(1L, 6L, 12L, 24L)[b.watchIntervalSpinner.selectedItemPosition.coerceIn(0, 3)]
+        val hours = WATCH_INTERVAL_HOURS[b.watchIntervalSpinner.selectedItemPosition.coerceIn(0, WATCH_INTERVAL_HOURS.lastIndex)]
         Prefs.setIntervalHours(this, hours)
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         val req = PeriodicWorkRequestBuilder<WatchWorker>(hours, TimeUnit.HOURS).build()
         wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
-        toast("Veille activée toutes les $hours h.")
+        toast("Veille activée ${watchIntervalLabel(hours)}.")
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
@@ -898,6 +916,17 @@ class MainActivity : AppCompatActivity() {
         private val KNOWN_PROTOCOLS = setOf(
             "discord", "whatsapp", "telegram", "signal",
             "slack", "gmessages", "beeper", "matrix"
+        )
+
+        private val WATCH_INTERVAL_HOURS = listOf(1L, 6L, 12L, 24L, 72L, 96L, 168L)
+        private val WATCH_INTERVAL_LABELS = listOf(
+            "Toutes les heures",
+            "Toutes les 6 h",
+            "Toutes les 12 h",
+            "Tous les jours",
+            "Tous les 3 jours",
+            "Tous les 4 jours",
+            "Toutes les semaines"
         )
 
         private val PERIOD_LABELS = listOf(
