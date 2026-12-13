@@ -221,7 +221,7 @@ class MainActivity : AppCompatActivity() {
         val wantedProtocols = currentProtocols()
 
         val candidates = allRooms.filter { room ->
-            protocolSelected(room.protocol, wantedProtocols) &&
+            protocolSelected(room, wantedProtocols) &&
                 (!b.groupOnlyCheck.isChecked || room.chatType.isBlank() || room.chatType.equals("group", true))
         }
 
@@ -236,7 +236,7 @@ class MainActivity : AppCompatActivity() {
                 room.contextLabel,
                 Prefs.roomAlias(this, room.roomId),
                 room.messagePreview,
-                protocolDisplayName(room.protocol),
+                protocolDisplayName(room),
                 shortRoomId(room.roomId)
             ).any { it.contains(q, true) }
         }
@@ -252,7 +252,7 @@ class MainActivity : AppCompatActivity() {
         val filtered = ordered.take(displayLimit)
 
         filtered.forEach { room ->
-            val isDiscord = room.protocol.equals("discord", true)
+            val isDiscord = normalizedProtocol(room) == "discord"
             val server = if (isDiscord) roomServerLabel(room) else ""
             val channel = room.title.removePrefix("#")
             val isDuplicate = (duplicateTitles[channel.lowercase(Locale.FRENCH)] ?: 0) > 1
@@ -262,7 +262,7 @@ class MainActivity : AppCompatActivity() {
                 isDiscord -> "#$channel"
                 else -> room.title
             }
-            val primary = "${protocolDisplayName(room.protocol)} • $primaryName"
+            val primary = "${protocolDisplayName(room)} • $primaryName"
 
             val preview = room.messagePreview
                 .replace(Regex("\\s+"), " ")
@@ -334,21 +334,56 @@ class MainActivity : AppCompatActivity() {
         if (b.sourceOther.isChecked) add("other")
     }.ifEmpty { setOf("discord") }
 
-    private fun protocolSelected(protocolRaw: String, selected: Set<String>): Boolean {
-        val p = protocolRaw.lowercase(Locale.ROOT)
-        if (p in selected) return true
-        if ((p == "matrix" || p == "beeper") && "beeper" in selected) return true
-        return "other" in selected && p !in KNOWN_PROTOCOLS
+    private fun protocolSelected(room: BeeperRoom, selected: Set<String>): Boolean {
+        val key = normalizedProtocol(room)
+        return key in selected || (key == "other" && "other" in selected)
     }
 
-    private fun protocolDisplayName(protocolRaw: String): String = when (protocolRaw.lowercase(Locale.ROOT)) {
+    private fun normalizedProtocol(room: BeeperRoom): String {
+        val p = room.protocol.lowercase(Locale.ROOT).trim()
+        val id = room.roomId.lowercase(Locale.ROOT)
+
+        return when {
+            p == "discord" || p.contains("discord") || id.contains("discord") -> "discord"
+            p == "whatsapp" || p.contains("whatsapp") || id.contains("whatsapp") -> "whatsapp"
+            p == "telegram" || p.contains("telegram") || id.contains("telegram") -> "telegram"
+            p == "signal" || p.contains("signal") || id.contains("signal") -> "signal"
+            p == "slack" || p.contains("slack") || id.contains("slack") -> "slack"
+
+            p in setOf("gmessages", "googlemessages", "google-messages", "google_messages", "rcs", "sms", "android-sms", "android_sms") ||
+                p.contains("gmessages") ||
+                p.contains("googlemessages") ||
+                p.contains("google-messages") ||
+                id.contains("gmessages") ||
+                id.contains("googlemessages") ||
+                id.contains("google-messages") -> "gmessages"
+
+            p == "beeper" || p == "matrix" || p.contains("matrix") -> "beeper"
+            else -> "other"
+        }
+    }
+
+    private fun protocolDisplayName(room: BeeperRoom): String = when (normalizedProtocol(room)) {
         "discord" -> "Discord"
         "whatsapp" -> "WhatsApp"
         "telegram" -> "Telegram"
         "signal" -> "Signal"
         "slack" -> "Slack"
         "gmessages" -> "Google Messages"
-        "beeper", "matrix" -> "Beeper"
+        "beeper" -> "Beeper"
+        else -> room.protocol.ifBlank { "Autre" }
+    }
+
+    private fun protocolDisplayName(protocolRaw: String): String = when {
+        protocolRaw.equals("discord", true) || protocolRaw.contains("discord", true) -> "Discord"
+        protocolRaw.equals("whatsapp", true) || protocolRaw.contains("whatsapp", true) -> "WhatsApp"
+        protocolRaw.equals("telegram", true) || protocolRaw.contains("telegram", true) -> "Telegram"
+        protocolRaw.equals("signal", true) || protocolRaw.contains("signal", true) -> "Signal"
+        protocolRaw.equals("slack", true) || protocolRaw.contains("slack", true) -> "Slack"
+        protocolRaw.lowercase(Locale.ROOT) in setOf("gmessages", "googlemessages", "google-messages", "google_messages", "rcs", "sms", "android-sms", "android_sms") ||
+            protocolRaw.contains("gmessages", true) ||
+            protocolRaw.contains("googlemessages", true) -> "Google Messages"
+        protocolRaw.equals("beeper", true) || protocolRaw.equals("matrix", true) || protocolRaw.contains("matrix", true) -> "Beeper"
         else -> protocolRaw.ifBlank { "Autre" }
     }
 
@@ -385,7 +420,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun effectiveRoomMap(): Map<String, BeeperRoom> {
         return roomMap.mapValues { (_, room) ->
-            val isDiscord = room.protocol.equals("discord", true)
+            val isDiscord = normalizedProtocol(room) == "discord"
             val server = if (isDiscord) roomServerLabel(room) else ""
             val channel = room.title.removePrefix("#")
             val conversation = when {
@@ -393,7 +428,7 @@ class MainActivity : AppCompatActivity() {
                 isDiscord -> "#$channel [${shortRoomId(room.roomId)}]"
                 else -> room.title
             }
-            room.copy(title = "${protocolDisplayName(room.protocol)} • $conversation")
+            room.copy(title = "${protocolDisplayName(room)} • $conversation")
         }
     }
 
