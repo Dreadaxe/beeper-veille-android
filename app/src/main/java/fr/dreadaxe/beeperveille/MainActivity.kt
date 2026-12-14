@@ -65,6 +65,9 @@ class MainActivity : AppCompatActivity() {
     private val createTxt = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) contentResolver.openOutputStream(uri)?.use { it.write(pendingExport.toByteArray(Charsets.UTF_8)) }
     }
+    private val createJson = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) contentResolver.openOutputStream(uri)?.use { it.write(pendingExport.toByteArray(Charsets.UTF_8)) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         b.copyButton.setOnClickListener { copyExport() }
         b.shareButton.setOnClickListener { shareExport() }
         b.exportButton.setOnClickListener { exportTxt() }
+        b.exportJsonButton.setOnClickListener { exportJson() }
         b.shareChatgptButton.setOnClickListener { shareToChatGpt() }
         b.roomsHeaderButton.setOnClickListener { toggleRoomsPicker() }
         b.keywordFilterCheck.setOnCheckedChangeListener { _, _ -> updateAdvancedVisibility() }
@@ -536,7 +540,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 loadedMessages = all.distinctBy { it.originalId }.sortedBy { it.timestamp }
-                b.digestText.text = DigestBuilder.localDigest(effectiveRoomMap(), loadedMessages, loadedWords, messageLinks())
+                b.digestText.text = DigestBuilder.localDigest(effectiveRoomMap(), loadedMessages, loadedWords, messageReferences())
 
                 val oldest = loadedMessages.minOfOrNull { it.timestamp }
                 val oldestText = oldest?.let {
@@ -555,6 +559,7 @@ class MainActivity : AppCompatActivity() {
                 b.copyButton.isEnabled = hasMessages
                 b.shareButton.isEnabled = hasMessages
                 b.exportButton.isEnabled = hasMessages
+                b.exportJsonButton.isEnabled = hasMessages
                 b.shareChatgptButton.isEnabled = hasMessages
 
                 if (hasMessages && autoShareToChatGpt) {
@@ -591,19 +596,30 @@ class MainActivity : AppCompatActivity() {
     private fun currentPeriodCode(): Int =
         PERIOD_CODES.getOrElse(b.periodSpinner.selectedItemPosition) { PERIOD_SINCE_LAST }
 
-    private fun messageLinks(): Map<String, String> {
-        val out = mutableMapOf<String, String>()
-        loadedMessages.forEach { m ->
-            val base = Prefs.roomUrl(this, m.roomId)
-            if (base.isBlank()) return@forEach
-            val snowflake = Regex("""\d{15,22}""").findAll(m.originalId).lastOrNull()?.value
-            if (snowflake != null) out[m.originalId] = "$base/$snowflake"
+    private fun messageReferences(): Map<String, MessageReference> {
+        val out = mutableMapOf<String, MessageReference>()
+        loadedMessages.forEach { message ->
+            val room = roomMap[message.roomId] ?: effectiveRoomMap()[message.roomId] ?: return@forEach
+            out[message.originalId] = SourceLinkResolver.build(
+                room = room,
+                message = message,
+                configuredConversationUrl = Prefs.roomUrl(this, message.roomId)
+            )
         }
         return out
     }
 
     private fun currentRawExport(): String =
-        DigestBuilder.rawTxt(effectiveRoomMap(), loadedMessages, loadedWords, messageLinks())
+        DigestBuilder.rawTxt(effectiveRoomMap(), loadedMessages, loadedWords, messageReferences())
+
+    private fun currentJsonExport(): String =
+        DigestBuilder.rawJson(
+            effectiveRoomMap(),
+            loadedMessages,
+            loadedWords,
+            messageReferences(),
+            currentChatTitle()
+        )
 
     private fun copyExport() {
         val text = currentRawExport()
@@ -645,6 +661,12 @@ class MainActivity : AppCompatActivity() {
         createTxt.launch("Beeper_Veille_$date.txt")
     }
 
+    private fun exportJson() {
+        pendingExport = currentJsonExport()
+        val date = LocalDate.now().toString()
+        createJson.launch("Beeper_Veille_$date.json")
+    }
+
     private fun currentWatchLabel(): String {
         activeWatchId?.let { id ->
             Prefs.getWatch(this, id)?.name?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
@@ -683,7 +705,7 @@ class MainActivity : AppCompatActivity() {
             effectiveRoomMap(),
             loadedMessages,
             loadedWords,
-            messageLinks(),
+            messageReferences(),
             chatTitle
         )
         if (text.length > 180_000) text = text.take(180_000) + "\n\n[Export tronqué par l'application : réduire la période ou les salons pour tout transmettre.]"
