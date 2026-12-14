@@ -329,12 +329,27 @@
                     android:text="Partager" />
             </LinearLayout>
 
-            <Button
-                android:id="@+id/exportButton"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:enabled="false"
-                android:text="Exporter en TXT" />
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/exportButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:enabled="false"
+                    android:text="Exporter TXT" />
+
+                <Button
+                    android:id="@+id/exportJsonButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:enabled="false"
+                    android:text="Exporter JSON" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
