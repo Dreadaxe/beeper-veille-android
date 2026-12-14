@@ -47,17 +47,13 @@ object Prefs {
 
     fun roomUrl(context: Context, roomId: String): String = p(context).getString(ROOM_URL_PREFIX + roomId, "") ?: ""
     fun setRoomUrl(context: Context, roomId: String, value: String) {
-        val clean = normalizeDiscordChannelUrl(value)
+        val clean = value.trim().takeIf {
+            it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+        }.orEmpty()
         val e = p(context).edit()
         if (clean.isBlank()) e.remove(ROOM_URL_PREFIX + roomId)
         else e.putString(ROOM_URL_PREFIX + roomId, clean)
         e.apply()
-    }
-
-    private fun normalizeDiscordChannelUrl(raw: String): String {
-        val s = raw.trim()
-        val m = Regex("""https?://(?:www\.)?discord(?:app)?\.com/channels/(\d+)/(\d+)(?:/\d+)?""", RegexOption.IGNORE_CASE).find(s)
-        return if (m != null) "https://discord.com/channels/${m.groupValues[1]}/${m.groupValues[2]}" else ""
     }
 
     fun savedWatches(context: Context): List<WatchConfig> {
