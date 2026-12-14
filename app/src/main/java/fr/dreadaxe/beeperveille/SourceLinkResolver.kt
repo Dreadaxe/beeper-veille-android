@@ -22,6 +22,8 @@ data class MessageReference(
 
 object SourceLinkResolver {
 
+    fun key(roomId: String, originalId: String): String = roomId + "\u001F" + originalId
+
     fun build(
         room: BeeperRoom,
         message: BeeperMessage,
