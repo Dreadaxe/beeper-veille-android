@@ -538,7 +538,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                loadedMessages = all.distinctBy { it.originalId }.sortedBy { it.timestamp }
+                loadedMessages = all.distinctBy { it.roomId to it.originalId }.sortedBy { it.timestamp }
                 b.digestText.text = DigestBuilder.localDigest(effectiveRoomMap(), loadedMessages, loadedWords, messageReferences())
 
                 val oldest = loadedMessages.minOfOrNull { it.timestamp }
@@ -599,7 +599,7 @@ class MainActivity : AppCompatActivity() {
         val out = mutableMapOf<String, MessageReference>()
         loadedMessages.forEach { message ->
             val room = roomMap[message.roomId] ?: effectiveRoomMap()[message.roomId] ?: return@forEach
-            out[message.originalId] = SourceLinkResolver.build(
+            out[SourceLinkResolver.key(message.roomId, message.originalId)] = SourceLinkResolver.build(
                 room = room,
                 message = message,
                 configuredConversationUrl = Prefs.roomUrl(this, message.roomId)
