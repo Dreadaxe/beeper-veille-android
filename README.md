@@ -85,3 +85,32 @@ apksigner verify --verbose --print-certs BeeperVeille-release.apk
 
 Keep the keystore and its password private and backed up. Losing the signing key prevents
 future in-place updates of installations signed with that key.
+
+
+## Export source references
+
+TXT and JSON exports retain Beeper identifiers for every exported message:
+
+- Android Content Provider `roomId`
+- Android Content Provider `originalId`
+- `senderContactId` when available
+- source/network identifiers extracted from a known conversation URL
+- native conversation and message URLs when they can be reconstructed safely
+
+The JSON schema is `beeper-veille.export.v1`.
+
+Native permalink support is conservative:
+
+- Discord: message permalink when a Discord conversation URL is configured and a message snowflake can be recovered.
+- Telegram: public/private `t.me` permalink when a conversation URL is configured and `originalId` is a numeric Telegram message ID.
+- Slack: permalink when a workspace channel URL is configured and `originalId` is a Slack timestamp.
+- Matrix/Beeper rooms: `matrix.to` room/event permalink when `roomId` and `originalId` are Matrix identifiers.
+- WhatsApp, Signal, Google Messages, and unknown networks: retain IDs and any manually configured conversation URL; do not invent per-message links.
+
+Beeper Android's public Content Provider does not currently expose a portable chat/message deep-link.
+Beeper Desktop exposes `POST http://localhost:23373/v1/focus` with `chatID` and optional
+`messageID`; exports preserve Android IDs as unverified candidates rather than claiming they are
+portable across Android and Desktop APIs.
+
+The ChatGPT prompt explicitly asks the model to preserve source URLs as clickable links and to retain
+Beeper identifiers for important messages when no permalink exists.
