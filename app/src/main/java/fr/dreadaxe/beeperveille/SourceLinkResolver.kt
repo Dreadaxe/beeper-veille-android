@@ -138,7 +138,7 @@ object SourceLinkResolver {
 
     private fun parseDiscord(url: String): Pair<String, String>? {
         val m = Regex(
-            """https?://(?:www\.)?(?:discord(?:app)?\.com)/channels/(\d+)/(\d+)(?:/\d+)?""",
+            """https?://(?:www\.)?(?:discord(?:app)?\.com)/channels/(\d+|@me)/(\d+)(?:/\d+)?""",
             RegexOption.IGNORE_CASE
         ).find(url) ?: return null
         return m.groupValues[1] to m.groupValues[2]
@@ -174,11 +174,11 @@ object SourceLinkResolver {
     }
 
     private fun matrixTo(roomId: String, eventId: String? = null): String {
-        val encodedRoom = Uri.encode(roomId, "!:#")
+        val encodedRoom = Uri.encode(roomId)
         return if (eventId.isNullOrBlank()) {
             "https://matrix.to/#/$encodedRoom"
         } else {
-            val encodedEvent = Uri.encode(eventId, "$:")
+            val encodedEvent = Uri.encode(eventId)
             "https://matrix.to/#/$encodedRoom/$encodedEvent"
         }
     }
