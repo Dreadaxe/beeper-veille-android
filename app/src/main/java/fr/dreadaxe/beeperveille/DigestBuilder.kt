@@ -58,7 +58,7 @@ object DigestBuilder {
                         .sortedBy { it.timestamp }
                         .forEach { m ->
                             appendLine("  ${timeFmt.format(Date(m.timestamp))} ${m.displayName}: ${oneLine(m.text, 220)}")
-                            val ref = references[m.originalId]
+                            val ref = references[SourceLinkResolver.key(m.roomId, m.originalId)]
                             (ref?.nativeMessageUrl ?: ref?.nativeChatUrl)?.let { appendLine("    ↗ $it") }
                         }
                     appendLine()
@@ -149,7 +149,7 @@ object DigestBuilder {
         val conversations = JSONArray()
         messages.groupBy { it.roomId }.forEach { (roomId, roomMessages) ->
             val room = rooms[roomId]
-            val firstRef = roomMessages.firstNotNullOfOrNull { references[it.originalId] }
+            val firstRef = roomMessages.firstNotNullOfOrNull { references[SourceLinkResolver.key(it.roomId, it.originalId)] }
             val conversation = JSONObject().apply {
                 put("roomId", roomId)
                 put("title", room?.title ?: roomId)
