@@ -297,11 +297,9 @@ class MainActivity : AppCompatActivity() {
                     saveRoomSelection()
                     updateRoomsHeader()
                 }
-                if (isDiscord) {
-                    setOnLongClickListener {
-                        editRoomAlias(room)
-                        true
-                    }
+                setOnLongClickListener {
+                    editRoomReference(room)
+                    true
                 }
             }
             b.roomsContainer.addView(cb)
@@ -436,26 +434,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun editRoomAlias(room: BeeperRoom) {
+    private fun editRoomReference(room: BeeperRoom) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val p = (16 * resources.displayMetrics.density).toInt()
             setPadding(p, 0, p, 0)
         }
+        val isDiscord = normalizedProtocol(room) == "discord"
         val alias = EditText(this).apply {
-            hint = "Nom du serveur Discord"
+            hint = if (isDiscord) "Nom du serveur Discord" else "Repère / contexte de la conversation (facultatif)"
             setText(Prefs.roomAlias(this@MainActivity, room.roomId).ifBlank { room.contextLabel })
         }
         val url = EditText(this).apply {
-            hint = "URL du salon Discord (facultatif)"
+            hint = "URL source de la conversation (facultatif)"
             setText(Prefs.roomUrl(this@MainActivity, room.roomId))
         }
         box.addView(alias)
         box.addView(url)
 
         AlertDialog.Builder(this)
-            .setTitle("Identifier #${room.title.removePrefix("#")}")
-            .setMessage("Tu peux ajouter le nom du serveur et, si nécessaire, coller manuellement l’URL Discord du salon. Elle servira à créer des liens directs vers les messages quand l’identifiant du message est exploitable.")
+            .setTitle("Références — ${room.title}")
+            .setMessage("Tu peux enregistrer un repère et l’URL source de cette conversation. Pour Discord, Telegram ou Slack, Beeper Veille tentera ensuite de reconstruire les permaliens de messages quand les identifiants le permettent. Pour les autres réseaux, l’URL de conversation sera conservée sans inventer de lien de message.")
             .setView(box)
             .setPositiveButton("Enregistrer") { _, _ ->
                 Prefs.setRoomAlias(this, room.roomId, alias.text?.toString().orEmpty())
