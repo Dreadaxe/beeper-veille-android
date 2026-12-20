@@ -40,6 +40,12 @@
             android:orientation="vertical" />
 
         <Button
+            android:id="@+id/driveButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Pilotage ChatGPT via Drive" />
+
+        <Button
             android:id="@+id/newWatchButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

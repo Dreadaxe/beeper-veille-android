@@ -110,8 +110,8 @@ class BeeperRepository(private val resolver: ContentResolver) {
                 if (oldestOnPage <= sinceMs && newestOnPage >= sinceMs) break
                 if (newestOnPage < sinceMs) break
 
-                offset = if (newestAtHead) offset + pageSize else offset - pageSize
-                if (!newestAtHead && offset < 0) break
+                if (!newestAtHead && offset == 0) break
+                offset = if (newestAtHead) offset + pageSize else (offset - pageSize).coerceAtLeast(0)
             }
             collected.values.sortedBy { it.timestamp }
         }

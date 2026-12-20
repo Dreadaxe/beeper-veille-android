@@ -69,10 +69,95 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) contentResolver.openOutputStream(uri)?.use { it.write(pendingExport.toByteArray(Charsets.UTF_8)) }
     }
 
+    private val drivePrefs by lazy { DriveWorker.prefs(this) }
+    private val driveInput = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) bindDrive(uri, "input", "BeeperVeille-demande.json")
+    }
+    private val driveOutput = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) bindDrive(uri, "output", "BeeperVeille-reponse.json")
+    }
+
+    private fun bindDrive(uri: Uri, key: String, expected: String) {
+        try {
+            val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            if (name != expected) return toast("Choisis le fichier $expected")
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                (if (key == "output") Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+            contentResolver.takePersistableUriPermission(uri, flags)
+            drivePrefs.edit().putString(key, uri.toString()).apply()
+            driveDialog()
+        } catch (_: Exception) { toast("Impossible de conserver cet accès Drive") }
+    }
+
+    private fun driveDialog() {
+        val p = drivePrefs
+        val wm = WorkManager.getInstance(this)
+        val active = p.contains("session")
+        val enabled = p.getStringSet("allowed", emptySet()).orEmpty()
+        val items = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+        fun option(title: String, action: () -> Unit) { items.add(title); actions.add(action) }
+        fun checkNow() {
+            wm.enqueueUniqueWork(DriveWorker.ONCE, androidx.work.ExistingWorkPolicy.KEEP,
+                androidx.work.OneTimeWorkRequestBuilder<DriveWorker>().build())
+            toast("Vérification lancée. Rouvre le panneau pour voir le résultat.")
+        }
+        if (active) {
+            option("Vérifier maintenant") { checkNow() }
+            option("Désactiver et dissocier les fichiers") {
+                val files = listOf("input", "output").mapNotNull { p.getString(it, null) }
+                p.edit().clear().apply()
+                wm.cancelUniqueWork(DriveWorker.PERIODIC)
+                wm.cancelUniqueWork(DriveWorker.ONCE)
+                contentResolver.persistedUriPermissions.filter { it.uri.toString() in files }.forEach {
+                    runCatching { contentResolver.releasePersistableUriPermission(it.uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or (if (it.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)) }
+                }
+                toast("Désactivé. La dernière réponse reste dans Drive.")
+            }
+        } else {
+            if (!p.contains("input")) option("1 · Choisir BeeperVeille-demande.json") { driveInput.launch(arrayOf("*/*")) }
+            else if (!p.contains("output")) option("2 · Choisir BeeperVeille-reponse.json") { driveOutput.launch(arrayOf("*/*")) }
+            else option("3 · Autoriser les salons") {
+                val rooms = allRooms.filter { it.roomId.isNotBlank() }.sortedBy { it.title }
+                if (rooms.isEmpty()) toast("Charge d’abord les salons Beeper.")
+                else {
+                    val checked = BooleanArray(rooms.size)
+                    val names = rooms.map { it.title + " · " + it.protocol + " · " + it.roomId }.toTypedArray()
+                    AlertDialog.Builder(this).setTitle("Autoriser la lecture sur 90 jours")
+                        .setMultiChoiceItems(names, checked) { _, i, v -> checked[i] = v }
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Activer") { _, _ ->
+                            val ids = rooms.filterIndexed { i, _ -> checked[i] }.map { it.roomId }.toSet()
+                            if (ids.size !in 1..50) toast("Sélectionne 1 à 50 salons.")
+                            else {
+                                p.edit().putStringSet("allowed", ids).putString("session", UUID.randomUUID().toString()).apply()
+                                wm.enqueueUniquePeriodicWork(DriveWorker.PERIODIC, ExistingPeriodicWorkPolicy.REPLACE,
+                                    PeriodicWorkRequestBuilder<DriveWorker>(15, TimeUnit.MINUTES).build())
+                                checkNow()
+                            }
+                        }.show()
+                }
+            }
+            if (p.contains("input")) option("Recommencer la configuration") { p.edit().clear().apply(); driveDialog() }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (active) "Drive · ${enabled.size} salon(s)" else "Drive · désactivé")
+            .setItems(items.toTypedArray()) { _, i -> actions[i]() }
+            .setView(android.widget.TextView(this).apply {
+                setPadding(48, 24, 48, 32)
+                text = if (active) p.getString("state", "En attente") + "\n" +
+                    allRooms.filter { it.roomId in enabled }.joinToString { it.title }
+                else "Utilise uniquement les deux fichiers privés dédiés. Toute personne pouvant modifier la demande peut interroger les salons autorisés. La réponse est écrasée à chaque demande. Drive peut garder les anciennes versions. Vérification toutes les 15 min environ."
+            }).setNegativeButton("Fermer", null).show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+        b.driveButton.setOnClickListener { driveDialog() }
         repo = BeeperRepository(contentResolver)
         captureNotificationIntent(intent)
 
@@ -197,7 +282,7 @@ class MainActivity : AppCompatActivity() {
         b.statusText.text = "Récupération des conversations Beeper…"
         lifecycleScope.launch {
             try {
-                allRooms = repo.listRooms()
+                allRooms = repo.listRooms().map { Prefs.network(this@MainActivity, it) }
                 roomMap = allRooms.associateBy { it.roomId }
                 renderRooms(b.searchRooms.text?.toString().orEmpty())
                 val sources = repo.lastProtocols
@@ -449,6 +534,13 @@ class MainActivity : AppCompatActivity() {
             hint = "URL source de la conversation (facultatif)"
             setText(Prefs.roomUrl(this@MainActivity, room.roomId))
         }
+        val networks = listOf(null, "discord", "gmessages", "whatsapp", "telegram", "signal", "slack")
+        val picker = android.widget.Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Réseau automatique", "Discord", "Google Messages", "WhatsApp", "Telegram", "Signal", "Slack"))
+            setSelection(networks.indexOf(Prefs.network(this@MainActivity, room.copy(protocol = "")).protocol).coerceAtLeast(0))
+        }
+        box.addView(picker)
         box.addView(alias)
         box.addView(url)
 
@@ -457,14 +549,16 @@ class MainActivity : AppCompatActivity() {
             .setMessage("Tu peux enregistrer un repère et l’URL source de cette conversation. Pour Discord, Telegram ou Slack, Beeper Veille tentera ensuite de reconstruire les permaliens de messages quand les identifiants le permettent. Pour les autres réseaux, l’URL de conversation sera conservée sans inventer de lien de message.")
             .setView(box)
             .setPositiveButton("Enregistrer") { _, _ ->
+                Prefs.overrideNetwork(this, room.roomId, networks[picker.selectedItemPosition])
                 Prefs.setRoomAlias(this, room.roomId, alias.text?.toString().orEmpty())
                 Prefs.setRoomUrl(this, room.roomId, url.text?.toString().orEmpty())
-                renderRooms(b.searchRooms.text?.toString().orEmpty())
+                loadRooms()
             }
             .setNeutralButton("Effacer") { _, _ ->
+                Prefs.overrideNetwork(this, room.roomId, null)
                 Prefs.setRoomAlias(this, room.roomId, "")
                 Prefs.setRoomUrl(this, room.roomId, "")
-                renderRooms(b.searchRooms.text?.toString().orEmpty())
+                loadRooms()
             }
             .setNegativeButton("Annuler", null)
             .show()

@@ -132,4 +132,11 @@ object Prefs {
 
     fun setLastWatchRun(context: Context, watchId: String, roomId: String, value: Long) =
         p(context).edit().putLong(LAST_WATCH_PREFIX + watchId + "_" + roomId, value).apply()
+
+    fun network(ctx: Context, room: BeeperRoom): BeeperRoom =
+        p(ctx).getString("network:" + room.roomId, null)?.let { room.copy(protocol = it) } ?: room
+
+    fun overrideNetwork(ctx: Context, id: String, protocol: String?) {
+        p(ctx).edit().putString("network:" + id, protocol).apply()
+    }
 }

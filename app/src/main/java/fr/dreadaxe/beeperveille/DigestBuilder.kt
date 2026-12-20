@@ -92,7 +92,7 @@ object DigestBuilder {
 
             val room = rooms[m.roomId]
             val roomTitle = room?.title ?: m.roomId
-            val ref = references[m.originalId]
+            val ref = references[SourceLinkResolver.key(m.roomId, m.originalId)]
 
             if (roomTitle != currentRoom) {
                 currentRoom = roomTitle
@@ -160,7 +160,7 @@ object DigestBuilder {
 
             val msgArray = conversation.getJSONArray("messages")
             roomMessages.sortedBy { it.timestamp }.forEach { m ->
-                val ref = references[m.originalId]
+                val ref = references[SourceLinkResolver.key(m.roomId, m.originalId)]
                 val msg = JSONObject().apply {
                     put("originalId", m.originalId)
                     put("senderContactId", m.senderId)
