@@ -1,3 +1,7 @@
+# Beeper Veille 0.4.1
+
+Le sélecteur Drive permet de filtrer par service, groupe confirmé et texte. Tout cocher et Décocher portent sur les résultats visibles. Vider efface toute la sélection en cours, y compris les salons masqués. Les changements prennent effet après confirmation. Les futurs salons ne sont jamais autorisés automatiquement. Pour modifier la sélection, ouvrir Pilotage ChatGPT via Drive puis Modifier les salons autorisés. La liste est paginée si nécessaire. Pour obtenir la suite, renvoyer list avec un nouvel id et offset égal au nextOffset reçu.
+
 # Beeper Veille 0.4.0 — pilotage asynchrone Android
 
 Dans un dossier Drive privé, préparer deux fichiers JSON ordinaires UTF-8. BeeperVeille-demande.json contient {"id":"init","action":"list"} et BeeperVeille-reponse.json contient {}. Dans Pilotage ChatGPT via Drive, choisir ces deux fichiers dans cet ordre puis autoriser les salons. Le téléphone doit pouvoir accéder à Beeper et à Drive. Un test immédiat est lancé. Vérifier la réponse avant de lancer une autre demande.

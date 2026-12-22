@@ -16,7 +16,7 @@ class BeeperRepository(private val resolver: ContentResolver) {
     @Volatile var lastChatColumns: Set<String> = emptySet()
         private set
 
-    suspend fun listRooms(limit: Int = 3000): List<BeeperRoom> = withContext(Dispatchers.IO) {
+    suspend fun listRooms(limit: Int = Int.MAX_VALUE): List<BeeperRoom> = withContext(Dispatchers.IO) {
         usedFallbackScan = false
         val all = readChats(limit = limit, protocol = null)
         lastRawChatCount = all.size
@@ -27,6 +27,7 @@ class BeeperRepository(private val resolver: ContentResolver) {
     private fun readChats(limit: Int, protocol: String?): List<BeeperRoom> {
         val out = mutableListOf<BeeperRoom>()
         var offset = 0
+        val seen = hashSetOf<String>()
         val pageSize = 100
 
         while (offset < limit) {
@@ -36,6 +37,7 @@ class BeeperRepository(private val resolver: ContentResolver) {
             if (!protocol.isNullOrBlank()) builder.appendQueryParameter("protocol", protocol)
             val uri = builder.build()
 
+            val before = seen.size
             var rows = 0
             resolver.query(uri, null, null, null, null)?.use { c ->
                 val roomIdx = c.getColumnIndexOrThrow("roomId")
@@ -60,6 +62,7 @@ class BeeperRepository(private val resolver: ContentResolver) {
                         val idx = c.getColumnIndex(name)
                         if (idx >= 0) c.getString(idx)?.trim()?.takeIf { it.isNotBlank() } else null
                     }.orEmpty()
+                    if (!seen.add(c.getString(roomIdx).orEmpty())) continue
                     out += BeeperRoom(
                         roomId = c.getString(roomIdx) ?: "",
                         title = c.getString(titleIdx) ?: "(sans nom)",
@@ -72,8 +75,8 @@ class BeeperRepository(private val resolver: ContentResolver) {
                     )
                 }
             }
-            if (rows < pageSize) break
-            offset += pageSize
+            if (rows == 0 || seen.size == before) break
+            offset += rows
         }
         return out
     }

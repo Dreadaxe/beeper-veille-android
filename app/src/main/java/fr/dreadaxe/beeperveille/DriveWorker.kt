@@ -47,7 +47,7 @@ class DriveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                 val q = JSONObject(raw)
                 val id = q.getString("id")
                 require(id.matches(Regex("[A-Za-z0-9_-]{1,80}")))
-                if (id == p.getString("last", null)) {
+                if (id == p.getString("last", null) && (q.optString("action") != "list" || session == p.getString("listed", null))) {
                     status("Aucune nouvelle demande")
                     return@withLock Result.success()
                 }
@@ -57,7 +57,7 @@ class DriveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                 ensureActive()
                 if (active()) {
                     ctx.contentResolver.openOutputStream(output, "wt")!!.use { it.write(bytes) }
-                    if (active()) p.edit().putString("last", id).apply()
+                    if (active()) p.edit().putString("last", id).putString("listed", session).apply()
                     status("Réponse " + id + " · " + bytes.size + " octets")
                 }
                 Result.success()
@@ -76,9 +76,22 @@ class DriveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         val repo = BeeperRepository(ctx.contentResolver)
         val rooms = repo.listRooms().map { Prefs.network(ctx, it) }.filter { it.roomId in allowed }
         when (q.optString("action")) {
-            "list" -> return out.put("rooms", JSONArray().apply {
-                rooms.forEach { put(JSONObject().put("roomId", it.roomId).put("title", it.title).put("protocol", it.protocol)) }
-            })
+            "list" -> {
+                val offset = q.optInt("offset", 0)
+                if (offset !in 0..rooms.size) return error("invalid_offset")
+                val page = JSONArray()
+                var size = 0
+                for (room in rooms.sortedBy { it.roomId }.drop(offset)) {
+                    val entry = JSONObject().put("roomId", room.roomId).put("title", room.title).put("protocol", room.protocol)
+                    size += entry.toString().toByteArray().size + 1
+                    if (size > 950_000) break
+                    page.put(entry)
+                }
+                val next = offset + page.length()
+                if (next < rooms.size && page.length() == 0) return error("entry_too_large")
+                if (next < rooms.size) out.put("nextOffset", next)
+                return out.put("total", rooms.size).put("rooms", page).put("partial", next < rooms.size)
+            }
             "search" -> Unit
             else -> return error("invalid_action")
         }

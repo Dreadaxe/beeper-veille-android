@@ -90,6 +90,103 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { toast("Impossible de conserver cet accès Drive") }
     }
 
+    private fun chooseDriveRooms(onSave: (Set<String>) -> Unit) {
+        data class Row(val id: String, val service: String, val label: String, val group: Boolean)
+        val rows = allRooms.filter { it.roomId.isNotBlank() }.map { room ->
+            val raw = protocolDisplayName(room)
+            val service = when (raw.lowercase(Locale.ROOT)) {
+                "facebookgo", "facebook", "messenger" -> "Messenger"
+                "instagramgo", "instagram" -> "Instagram"
+                "wechat" -> "WeChat"
+                "google messages", "googlemessagesgo" -> "Google Messages"
+                else -> raw
+            }
+            val server = Prefs.roomAlias(this, room.roomId).ifBlank { room.contextLabel }
+            val title = listOf(server, room.title).filter { it.isNotBlank() }.joinToString(" › ")
+            Row(room.roomId, service, "$title\n$service · ${shortRoomId(room.roomId)}", room.chatType.equals("group", true))
+        }.sortedBy { it.label.lowercase(Locale.FRENCH) }
+        if (rows.isEmpty()) return toast("Charge d’abord les salons Beeper.")
+        val selected = drivePrefs.getStringSet("allowed", emptySet()).orEmpty().toMutableSet()
+        val services = rows.groupingBy { it.service }.eachCount().toSortedMap()
+        val keys = services.keys.toList()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (12 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, 0)
+        }
+        val spinner = android.widget.Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Tous les services (${rows.size})") + keys.map { "$it (${services[it]})" })
+        }
+        val search = EditText(this).apply { hint = "Salon, serveur ou identifiant"; setSingleLine() }
+        val groups = CheckBox(this).apply { text = "Groupes confirmés uniquement" }
+        val count = android.widget.TextView(this)
+        val bulk = LinearLayout(this)
+        val add = Button(this).apply { text = "Tout cocher"; isAllCaps = false }
+        val remove = Button(this).apply { text = "Décocher"; isAllCaps = false }
+        bulk.addView(add, LinearLayout.LayoutParams(0, -2, 1f))
+        bulk.addView(remove, LinearLayout.LayoutParams(0, -2, 1f))
+        val list = android.widget.ListView(this).apply { choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE }
+        panel.addView(spinner)
+        panel.addView(search)
+        panel.addView(groups)
+        panel.addView(bulk)
+        panel.addView(count)
+        panel.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        var visible = rows
+        fun totals() {
+            count.text = "${visible.count { it.id in selected }} / ${visible.size} cochés ici · ${selected.size} au total"
+        }
+        fun syncChecks() {
+            list.clearChoices()
+            visible.forEachIndexed { index, row -> if (row.id in selected) list.setItemChecked(index, true) }
+            list.invalidateViews()
+            totals()
+        }
+        fun filterRows() {
+            val service = keys.getOrNull(spinner.selectedItemPosition - 1)
+            val term = search.text.toString().trim()
+            visible = rows.filter { (service == null || it.service == service) &&
+                (!groups.isChecked || it.group) && (it.label.contains(term, true) || it.id.contains(term, true)) }
+            list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_multiple_choice, visible.map { it.label })
+            syncChecks()
+        }
+        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = filterRows()
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+        search.doAfterTextChanged { filterRows() }
+        groups.setOnCheckedChangeListener { _, _ -> filterRows() }
+        list.setOnItemClickListener { _, _, index, _ ->
+            val id = visible[index].id
+            if (list.isItemChecked(index)) selected.add(id) else selected.remove(id)
+            totals()
+        }
+        add.setOnClickListener { visible.forEach { selected.add(it.id) }; syncChecks() }
+        remove.setOnClickListener { visible.forEach { selected.remove(it.id) }; syncChecks() }
+        filterRows()
+        val dialog = AlertDialog.Builder(this).setTitle("Accès Drive")
+            .setView(panel).setNegativeButton("Annuler", null)
+            .setNeutralButton("Vider", null).setPositiveButton("Valider", null).create()
+        dialog.show()
+        dialog.window?.setLayout(-1, -1)
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { selected.clear(); syncChecks() }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (selected.isEmpty()) toast("Choisis un salon ou désactive Drive dans le menu précédent.")
+            else {
+                val picked = rows.filter { it.id in selected }
+                val recap = picked.groupingBy { it.service }.eachCount().toSortedMap().entries.joinToString("\n") { "${it.key} · ${it.value}" }
+                val missing = selected.size - picked.size
+                val other = if (missing > 0) "\nDéjà autorisés hors liste · $missing" else ""
+                AlertDialog.Builder(this).setTitle("Autoriser ${selected.size} conversations ?")
+                    .setMessage("$recap$other\n\nLes conversations privées cochées sont incluses. Les personnes pouvant modifier la demande Drive pourront interroger jusqu’à 90 jours de messages. Les nouveaux salons resteront exclus.")
+                    .setNegativeButton("Retour", null)
+                    .setPositiveButton("Autoriser") { _, _ -> dialog.dismiss(); onSave(selected.toSet()) }.show()
+            }
+        }
+    }
+
     private fun driveDialog() {
         val p = drivePrefs
         val wm = WorkManager.getInstance(this)
@@ -103,7 +200,17 @@ class MainActivity : AppCompatActivity() {
                 androidx.work.OneTimeWorkRequestBuilder<DriveWorker>().build())
             toast("Vérification lancée. Rouvre le panneau pour voir le résultat.")
         }
+        fun choose() {
+            chooseDriveRooms { ids ->
+                p.edit().putStringSet("allowed", ids).putString("session", UUID.randomUUID().toString())
+                    .putString("state", "Sélection enregistrée").apply()
+                wm.enqueueUniquePeriodicWork(DriveWorker.PERIODIC, ExistingPeriodicWorkPolicy.REPLACE,
+                    PeriodicWorkRequestBuilder<DriveWorker>(15, TimeUnit.MINUTES).build())
+                checkNow()
+            }
+        }
         if (active) {
+            option("Modifier les salons autorisés") { choose() }
             option("Vérifier maintenant") { checkNow() }
             option("Désactiver et dissocier les fichiers") {
                 val files = listOf("input", "output").mapNotNull { p.getString(it, null) }
@@ -119,27 +226,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             if (!p.contains("input")) option("1 · Choisir BeeperVeille-demande.json") { driveInput.launch(arrayOf("*/*")) }
             else if (!p.contains("output")) option("2 · Choisir BeeperVeille-reponse.json") { driveOutput.launch(arrayOf("*/*")) }
-            else option("3 · Autoriser les salons") {
-                val rooms = allRooms.filter { it.roomId.isNotBlank() }.sortedBy { it.title }
-                if (rooms.isEmpty()) toast("Charge d’abord les salons Beeper.")
-                else {
-                    val checked = BooleanArray(rooms.size)
-                    val names = rooms.map { it.title + " · " + it.protocol + " · " + it.roomId }.toTypedArray()
-                    AlertDialog.Builder(this).setTitle("Autoriser la lecture sur 90 jours")
-                        .setMultiChoiceItems(names, checked) { _, i, v -> checked[i] = v }
-                        .setNegativeButton("Annuler", null)
-                        .setPositiveButton("Activer") { _, _ ->
-                            val ids = rooms.filterIndexed { i, _ -> checked[i] }.map { it.roomId }.toSet()
-                            if (ids.size !in 1..50) toast("Sélectionne 1 à 50 salons.")
-                            else {
-                                p.edit().putStringSet("allowed", ids).putString("session", UUID.randomUUID().toString()).apply()
-                                wm.enqueueUniquePeriodicWork(DriveWorker.PERIODIC, ExistingPeriodicWorkPolicy.REPLACE,
-                                    PeriodicWorkRequestBuilder<DriveWorker>(15, TimeUnit.MINUTES).build())
-                                checkNow()
-                            }
-                        }.show()
-                }
-            }
+            else option("3 · Autoriser les salons") { choose() }
             if (p.contains("input")) option("Recommencer la configuration") { p.edit().clear().apply(); driveDialog() }
         }
         AlertDialog.Builder(this)
@@ -148,7 +235,7 @@ class MainActivity : AppCompatActivity() {
             .setView(android.widget.TextView(this).apply {
                 setPadding(48, 24, 48, 32)
                 text = if (active) p.getString("state", "En attente") + "\n" +
-                    allRooms.filter { it.roomId in enabled }.joinToString { it.title }
+                    "La sélection peut être modifiée à tout moment."
                 else "Utilise uniquement les deux fichiers privés dédiés. Toute personne pouvant modifier la demande peut interroger les salons autorisés. La réponse est écrasée à chaque demande. Drive peut garder les anciennes versions. Vérification toutes les 15 min environ."
             }).setNegativeButton("Fermer", null).show()
     }
