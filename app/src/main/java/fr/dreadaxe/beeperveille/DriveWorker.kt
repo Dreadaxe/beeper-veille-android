@@ -28,12 +28,19 @@ class DriveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             fun status(s: String) {
                 if (active()) p.edit().putString("state", s + " · " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date())).apply()
             }
+            var stage = "Configuration Drive"
             try {
                 val input = Uri.parse(p.getString("input", null)!!)
                 val output = Uri.parse(p.getString("output", null)!!)
                 check(input != output)
                 val allowed = p.getStringSet("allowed", null)!!.toSet()
-                val raw = ctx.contentResolver.openInputStream(input)!!.bufferedReader().use { reader ->
+                stage = "Lecture de la demande · ${input.authority}"
+                val source = try {
+                    ctx.contentResolver.openInputStream(input)
+                } catch (_: java.io.FileNotFoundException) {
+                    ctx.contentResolver.openTypedAssetFileDescriptor(input, "application/json", null)?.createInputStream()
+                } ?: throw java.io.FileNotFoundException()
+                val raw = source.bufferedReader().use { reader ->
                     val buf = CharArray(8193)
                     var n = 0
                     while (n < buf.size) {
@@ -44,30 +51,69 @@ class DriveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                     require(n < buf.size)
                     String(buf, 0, n)
                 }
-                val q = JSONObject(raw)
+                stage = "Décodage de la demande"
+                val q = JSONObject(raw.removePrefix("\uFEFF"))
                 val id = q.getString("id")
                 require(id.matches(Regex("[A-Za-z0-9_-]{1,80}")))
                 if (id == p.getString("last", null) && (q.optString("action") != "list" || session == p.getString("listed", null))) {
-                    status("Aucune nouvelle demande")
+                    if (!p.getString("state", "").orEmpty().startsWith("Réponse ")) status("Aucune nouvelle demande")
                     return@withLock Result.success()
                 }
+                stage = "Lecture de Beeper"
                 val result = answer(ctx, q, allowed)
+                stage = "Préparation de la réponse"
                 val bytes = result.put("id", id).put("at", Instant.now().toString()).toString().toByteArray()
                 require(bytes.size <= 1_000_000)
                 ensureActive()
                 if (active()) {
-                    ctx.contentResolver.openOutputStream(output, "wt")!!.use { it.write(bytes) }
+                    stage = "Écriture de la réponse · ${output.authority}"
+                    val mode = writeResponse(ctx, output, bytes) { active() }
                     if (active()) p.edit().putString("last", id).putString("listed", session).apply()
-                    status("Réponse " + id + " · " + bytes.size + " octets")
+                    status("Réponse " + id + " · " + bytes.size + " octets · " + mode)
                 }
                 Result.success()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                status("Échec " + e.javaClass.simpleName + " · vérifier les fichiers, les droits et Beeper")
-                Result.failure()
+                val retry = e is java.io.IOException && runAttemptCount < 2
+                val advice = when {
+                    retry -> "nouvel essai automatique"
+                    stage.startsWith("Lecture de la demande") -> "reconnecte le fichier demande"
+                    stage.startsWith("Écriture") -> "reconnecte le fichier réponse"
+                    else -> "vérifie la connexion et les droits"
+                }
+                status("$stage · ${e.javaClass.simpleName} · $advice")
+                if (retry) Result.retry() else Result.failure()
             }
         }
+    }
+
+    private fun writeResponse(ctx: Context, uri: Uri, bytes: ByteArray, active: () -> Boolean): String {
+        val resolver = ctx.contentResolver
+        // Some document providers reject a particular truncate mode at open time.
+        for (mode in listOf("wt", "rwt", "w")) {
+            if (!active()) throw CancellationException()
+            val previous = if (mode == "w") runCatching {
+                resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getLong(0) else 0L }
+            }.getOrNull() ?: 0L else 0L
+            val stream = try {
+                resolver.openOutputStream(uri, mode)
+            } catch (e: Exception) {
+                if (e !is java.io.FileNotFoundException && e !is IllegalArgumentException &&
+                    e !is UnsupportedOperationException) throw e
+                if (mode == "w") throw e
+                continue
+            } ?: continue
+            stream.use {
+                it.write(bytes)
+                // A provider opening "w" without truncation can leave stale JSON at the end.
+                if (previous > bytes.size && previous <= 1_000_000L)
+                    it.write(ByteArray(previous.toInt() - bytes.size) { 32 })
+            }
+            return mode
+        }
+        throw java.io.IOException("No output stream")
     }
 
     private suspend fun answer(ctx: Context, q: JSONObject, allowed: Set<String>): JSONObject {

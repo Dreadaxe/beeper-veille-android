@@ -85,7 +85,16 @@ class MainActivity : AppCompatActivity() {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
                 (if (key == "output") Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
             contentResolver.takePersistableUriPermission(uri, flags)
-            drivePrefs.edit().putString(key, uri.toString()).apply()
+            val old = drivePrefs.getString(key, null)
+            val edit = drivePrefs.edit().putString(key, uri.toString())
+            if (drivePrefs.contains("session")) {
+                edit.putString("session", UUID.randomUUID().toString()).putString("state", "Fichier reconnecté · vérification en cours").apply()
+                WorkManager.getInstance(this).enqueueUniqueWork(DriveWorker.ONCE, androidx.work.ExistingWorkPolicy.REPLACE,
+                    androidx.work.OneTimeWorkRequestBuilder<DriveWorker>().build())
+            } else edit.apply()
+            if (old != null && old != uri.toString()) runCatching {
+                contentResolver.releasePersistableUriPermission(Uri.parse(old), flags)
+            }
             driveDialog()
         } catch (_: Exception) { toast("Impossible de conserver cet accès Drive") }
     }
@@ -196,7 +205,7 @@ class MainActivity : AppCompatActivity() {
         val actions = mutableListOf<() -> Unit>()
         fun option(title: String, action: () -> Unit) { items.add(title); actions.add(action) }
         fun checkNow() {
-            wm.enqueueUniqueWork(DriveWorker.ONCE, androidx.work.ExistingWorkPolicy.KEEP,
+            wm.enqueueUniqueWork(DriveWorker.ONCE, androidx.work.ExistingWorkPolicy.REPLACE,
                 androidx.work.OneTimeWorkRequestBuilder<DriveWorker>().build())
             toast("Vérification lancée. Rouvre le panneau pour voir le résultat.")
         }
@@ -212,6 +221,8 @@ class MainActivity : AppCompatActivity() {
         if (active) {
             option("Modifier les salons autorisés") { choose() }
             option("Vérifier maintenant") { checkNow() }
+            option("Reconnecter la demande (.json)") { driveInput.launch(arrayOf("*/*")) }
+            option("Reconnecter la réponse (.json)") { driveOutput.launch(arrayOf("*/*")) }
             option("Désactiver et dissocier les fichiers") {
                 val files = listOf("input", "output").mapNotNull { p.getString(it, null) }
                 p.edit().clear().apply()
