@@ -205,6 +205,7 @@ class MainActivity : AppCompatActivity() {
         val actions = mutableListOf<() -> Unit>()
         fun option(title: String, action: () -> Unit) { items.add(title); actions.add(action) }
         fun checkNow() {
+            p.edit().putString("state", "Vérification demandée · " + java.text.DateFormat.getTimeInstance().format(java.util.Date())).apply()
             wm.enqueueUniqueWork(DriveWorker.ONCE, androidx.work.ExistingWorkPolicy.REPLACE,
                 androidx.work.OneTimeWorkRequestBuilder<DriveWorker>().build())
             toast("Vérification lancée. Rouvre le panneau pour voir le résultat.")
@@ -221,6 +222,28 @@ class MainActivity : AppCompatActivity() {
         if (active) {
             option("Modifier les salons autorisés") { choose() }
             option("Vérifier maintenant") { checkNow() }
+            option("Coller une demande de secours") {
+                val field = EditText(this).apply { hint = "Demande JSON de recherche"; maxLines = 5 }
+                AlertDialog.Builder(this).setTitle("Recherche manuelle").setView(field)
+                    .setNegativeButton("Annuler", null).setPositiveButton("Vérifier") { _, _ ->
+                        val q = runCatching { org.json.JSONObject(field.text.toString()) }.getOrNull()
+                        val room = allRooms.firstOrNull { it.roomId == q?.optString("roomId") && it.roomId in enabled }
+                        val days = q?.optInt("days", 0) ?: 0
+                        if (room == null || q == null || days !in 1..90 || q.optString("action") != "search" ||
+                            !q.optString("id").matches(Regex("[A-Za-z0-9_-]{1,80}")) || q.toString().toByteArray().size > 3000) {
+                            toast("Demande invalide ou salon non autorisé.")
+                        } else {
+                            AlertDialog.Builder(this).setTitle("Confirmer l’export Drive")
+                                .setMessage("${room.title} · ${room.protocol}\n${room.roomId}\n$days jours · filtre « ${q.optString("term")} »\nLa réponse Drive sera remplacée.")
+                                .setNegativeButton("Annuler", null).setPositiveButton("Exporter") { _, _ ->
+                                    val data = Data.Builder().putString("manual", q.toString()).putString("session", p.getString("session", null)).build()
+                                    wm.enqueueUniqueWork(DriveWorker.ONCE, androidx.work.ExistingWorkPolicy.REPLACE,
+                                        androidx.work.OneTimeWorkRequestBuilder<DriveWorker>().setInputData(data).build())
+                                    toast("Export lancé")
+                                }.show()
+                        }
+                    }.show()
+            }
             option("Reconnecter la demande (.json)") { driveInput.launch(arrayOf("*/*")) }
             option("Reconnecter la réponse (.json)") { driveOutput.launch(arrayOf("*/*")) }
             option("Désactiver et dissocier les fichiers") {
@@ -246,7 +269,7 @@ class MainActivity : AppCompatActivity() {
             .setView(android.widget.TextView(this).apply {
                 setPadding(48, 24, 48, 32)
                 text = if (active) p.getString("state", "En attente") + "\n" +
-                    "La sélection peut être modifiée à tout moment."
+                    (if (p.getString("state", "").orEmpty().startsWith("Réponse ")) "" else p.getString("lastWrite", "").orEmpty())
                 else "Utilise uniquement les deux fichiers privés dédiés. Toute personne pouvant modifier la demande peut interroger les salons autorisés. La réponse est écrasée à chaque demande. Drive peut garder les anciennes versions. Vérification toutes les 15 min environ."
             }).setNegativeButton("Fermer", null).show()
     }

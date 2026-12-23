@@ -35,12 +35,17 @@ class DriveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                 check(input != output)
                 val allowed = p.getStringSet("allowed", null)!!.toSet()
                 stage = "Lecture de la demande · ${input.authority}"
+                status("Vérification en cours")
+                val manual = inputData.getString("manual")
+                if (manual != null && session != inputData.getString("session")) return@withLock Result.failure()
+                val refresh = manual == null && runCatching { ctx.contentResolver.refresh(input, null, null) }.getOrDefault(false)
+                val raw = manual ?: run {
                 val source = try {
                     ctx.contentResolver.openInputStream(input)
                 } catch (_: java.io.FileNotFoundException) {
                     ctx.contentResolver.openTypedAssetFileDescriptor(input, "application/json", null)?.createInputStream()
                 } ?: throw java.io.FileNotFoundException()
-                val raw = source.bufferedReader().use { reader ->
+                source.bufferedReader().use { reader ->
                     val buf = CharArray(8193)
                     var n = 0
                     while (n < buf.size) {
@@ -51,15 +56,18 @@ class DriveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                     require(n < buf.size)
                     String(buf, 0, n)
                 }
+                }
                 stage = "Décodage de la demande"
                 val q = JSONObject(raw.removePrefix("\uFEFF"))
                 val id = q.getString("id")
                 require(id.matches(Regex("[A-Za-z0-9_-]{1,80}")))
-                if (id == p.getString("last", null) && (q.optString("action") != "list" || session == p.getString("listed", null))) {
-                    if (!p.getString("state", "").orEmpty().startsWith("Réponse ")) status("Aucune nouvelle demande")
+                if (manual == null && (id == p.getString("last", null) || id == p.getString("manualId", null)) && (q.optString("action") != "list" || session == p.getString("listed", null))) {
+                    val info = if (refresh) "actualisation acceptée" else "actualisation non confirmée"
+                    status("Demande déjà traitée · $id · ${raw.toByteArray().size} octets · $info")
                     return@withLock Result.success()
                 }
-                stage = "Lecture de Beeper"
+                stage = "Lecture de Beeper · $id"
+                status(stage)
                 val result = answer(ctx, q, allowed)
                 stage = "Préparation de la réponse"
                 val bytes = result.put("id", id).put("at", Instant.now().toString()).toString().toByteArray()
@@ -68,8 +76,13 @@ class DriveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                 if (active()) {
                     stage = "Écriture de la réponse · ${output.authority}"
                     val mode = writeResponse(ctx, output, bytes) { active() }
-                    if (active()) p.edit().putString("last", id).putString("listed", session).apply()
-                    status("Réponse " + id + " · " + bytes.size + " octets · " + mode)
+                    if (active()) {
+                        if (manual == null) p.edit().putString("last", id).putString("listed", session).apply()
+                        else p.edit().putString("manualId", id).apply()
+                    }
+                    val summary = "Réponse " + id + " · " + bytes.size + " octets · " + mode
+                    if (active()) p.edit().putString("lastWrite", summary + " · " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date())).apply()
+                    status(summary)
                 }
                 Result.success()
             } catch (e: CancellationException) {
