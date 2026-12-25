@@ -1,3 +1,15 @@
+# Beeper Veille 0.4.4
+
+Sous Pilotage ChatGPT via Drive, ouvrir Historique complet. Seules les conversations déjà autorisées sont proposées. Cocher les conversations voulues puis enregistrer. Vider et enregistrer retire tous les accès étendus. Une recherche de secours confirmée sur le téléphone ne donne aucune autorisation permanente.
+
+Exemple de demande Drive ou de secours
+
+    {"action":"history","id":"unique-01","roomId":"ID_DE_LIST","term":"répurgateur, witch hunter","context":2,"offset":0}
+
+L’action history examine tout le texte disponible localement, par lots de 250. Un des termes suffit. La casse, les accents et les séparateurs sont normalisés. De 1 à 20 termes obligatoires, 100 caractères chacun, contexte de 0 à 5 de chaque côté. Les messages supprimés sont ignorés. searchMatch distingue les occurrences du contexte.
+
+Chaque réponse conserve au maximum 100 messages et reste sous 1 Mo. Pour la suite, renvoyer la même recherche avec un nouvel id et offset égal à nextOffset. L’ordre de pagination dépend de Beeper et peut changer si de nouveaux messages arrivent. Vérifier scanIncomplete, matches, oldestMs et newestMs. no_local_history indique que le fournisseur ne renvoie aucun historique. La disponibilité locale ne garantit pas la couverture de Discord. Les requêtes search conservent leur limite de 90 jours.
+
 # Beeper Veille 0.4.1
 
 Le sélecteur Drive permet de filtrer par service, groupe confirmé et texte. Tout cocher et Décocher portent sur les résultats visibles. Vider efface toute la sélection en cours, y compris les salons masqués. Les changements prennent effet après confirmation. Les futurs salons ne sont jamais autorisés automatiquement. Pour modifier la sélection, ouvrir Pilotage ChatGPT via Drive puis Modifier les salons autorisés. La liste est paginée si nécessaire. Pour obtenir la suite, renvoyer list avec un nouvel id et offset égal au nextOffset reçu.

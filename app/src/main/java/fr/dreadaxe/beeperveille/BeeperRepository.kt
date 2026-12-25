@@ -156,7 +156,16 @@ class BeeperRepository(private val resolver: ContentResolver) {
     private fun normalizeTimestamp(value: Long): Long =
         if (value in 1..9_999_999_999L) value * 1000L else value
 
-    private fun readPage(roomId: String, offset: Int, limit: Int): List<BeeperMessage> {
+    internal fun historyCount(roomId: String): Int {
+        val uri = Uri.parse("content://com.beeper.api/messages/count").buildUpon()
+            .appendQueryParameter("roomIds", roomId).build()
+        return resolver.query(uri, null, null, null, null)?.use { c ->
+            check(c.moveToFirst())
+            c.getInt(c.getColumnIndexOrThrow("count"))
+        } ?: throw java.io.IOException("Beeper count unavailable")
+    }
+
+    internal fun readPage(roomId: String, offset: Int, limit: Int): List<BeeperMessage> {
         val uri = Uri.parse("content://com.beeper.api/messages").buildUpon()
             .appendQueryParameter("roomIds", roomId)
             .appendQueryParameter("limit", limit.toString())
@@ -178,7 +187,7 @@ class BeeperRepository(private val resolver: ContentResolver) {
             while (c.moveToNext()) {
                 out += BeeperMessage(
                     roomId = c.getString(roomIdx) ?: roomId,
-                    originalId = c.getString(idIdx) ?: "${c.getLong(tsIdx)}:${c.position}",
+                    originalId = c.getString(idIdx) ?: "${c.getLong(tsIdx)}:${offset + c.position}",
                     senderId = c.getString(senderIdx) ?: "",
                     timestamp = normalizeTimestamp(c.getLong(tsIdx)),
                     sentByMe = c.getInt(meIdx) == 1,

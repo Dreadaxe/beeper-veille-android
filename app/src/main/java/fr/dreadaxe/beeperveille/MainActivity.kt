@@ -99,9 +99,10 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { toast("Impossible de conserver cet accès Drive") }
     }
 
-    private fun chooseDriveRooms(onSave: (Set<String>) -> Unit) {
+    private fun chooseDriveRooms(history: Boolean = false, onSave: (Set<String>) -> Unit) {
         data class Row(val id: String, val service: String, val label: String, val group: Boolean)
-        val rows = allRooms.filter { it.roomId.isNotBlank() }.map { room ->
+        val allowed = drivePrefs.getStringSet("allowed", emptySet()).orEmpty()
+        val rows = allRooms.filter { it.roomId.isNotBlank() && (!history || it.roomId in allowed) }.map { room ->
             val raw = protocolDisplayName(room)
             val service = when (raw.lowercase(Locale.ROOT)) {
                 "facebookgo", "facebook", "messenger" -> "Messenger"
@@ -115,7 +116,7 @@ class MainActivity : AppCompatActivity() {
             Row(room.roomId, service, "$title\n$service · ${shortRoomId(room.roomId)}", room.chatType.equals("group", true))
         }.sortedBy { it.label.lowercase(Locale.FRENCH) }
         if (rows.isEmpty()) return toast("Charge d’abord les salons Beeper.")
-        val selected = drivePrefs.getStringSet("allowed", emptySet()).orEmpty().toMutableSet()
+        val selected = drivePrefs.getStringSet(if (history) "historyRooms" else "allowed", emptySet()).orEmpty().toMutableSet()
         val services = rows.groupingBy { it.service }.eachCount().toSortedMap()
         val keys = services.keys.toList()
         val panel = LinearLayout(this).apply {
@@ -174,7 +175,7 @@ class MainActivity : AppCompatActivity() {
         add.setOnClickListener { visible.forEach { selected.add(it.id) }; syncChecks() }
         remove.setOnClickListener { visible.forEach { selected.remove(it.id) }; syncChecks() }
         filterRows()
-        val dialog = AlertDialog.Builder(this).setTitle("Accès Drive")
+        val dialog = AlertDialog.Builder(this).setTitle(if (history) "Historique complet" else "Accès Drive")
             .setView(panel).setNegativeButton("Annuler", null)
             .setNeutralButton("Vider", null).setPositiveButton("Valider", null).create()
         dialog.show()
@@ -182,16 +183,17 @@ class MainActivity : AppCompatActivity() {
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { selected.clear(); syncChecks() }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            if (selected.isEmpty()) toast("Choisis un salon ou désactive Drive dans le menu précédent.")
+            if (!history && selected.isEmpty()) toast("Choisis un salon ou désactive Drive dans le menu précédent.")
             else {
                 val picked = rows.filter { it.id in selected }
                 val recap = picked.groupingBy { it.service }.eachCount().toSortedMap().entries.joinToString("\n") { "${it.key} · ${it.value}" }
                 val missing = selected.size - picked.size
                 val other = if (missing > 0) "\nDéjà autorisés hors liste · $missing" else ""
                 AlertDialog.Builder(this).setTitle("Autoriser ${selected.size} conversations ?")
-                    .setMessage("$recap$other\n\nLes conversations privées cochées sont incluses. Les personnes pouvant modifier la demande Drive pourront interroger jusqu’à 90 jours de messages. Les nouveaux salons resteront exclus.")
+                    .setMessage(if (history) "$recap$other\n\nToute personne pouvant modifier la demande Drive pourra rechercher par mots-clés dans tout l’historique Beeper de ces conversations, avec jusqu’à 5 messages de contexte de chaque côté. Les autres restent limitées à 90 jours."
+                        else "$recap$other\n\nLes conversations privées cochées sont incluses. Les personnes pouvant modifier la demande Drive pourront interroger jusqu’à 90 jours de messages. Les nouveaux salons resteront exclus.")
                     .setNegativeButton("Retour", null)
-                    .setPositiveButton("Autoriser") { _, _ -> dialog.dismiss(); onSave(selected.toSet()) }.show()
+                    .setPositiveButton(if (history) "Enregistrer" else "Autoriser") { _, _ -> dialog.dismiss(); onSave(selected.toSet()) }.show()
             }
         }
     }
@@ -212,7 +214,7 @@ class MainActivity : AppCompatActivity() {
         }
         fun choose() {
             chooseDriveRooms { ids ->
-                p.edit().putStringSet("allowed", ids).putString("session", UUID.randomUUID().toString())
+                p.edit().putStringSet("allowed", ids).putStringSet("historyRooms", p.getStringSet("historyRooms", emptySet()).orEmpty().intersect(ids)).putString("session", UUID.randomUUID().toString())
                     .putString("state", "Sélection enregistrée").apply()
                 wm.enqueueUniquePeriodicWork(DriveWorker.PERIODIC, ExistingPeriodicWorkPolicy.REPLACE,
                     PeriodicWorkRequestBuilder<DriveWorker>(15, TimeUnit.MINUTES).build())
@@ -221,6 +223,13 @@ class MainActivity : AppCompatActivity() {
         }
         if (active) {
             option("Modifier les salons autorisés") { choose() }
+            option("Historique complet · ${p.getStringSet("historyRooms", emptySet()).orEmpty().size}") {
+                chooseDriveRooms(history = true) { ids ->
+                    p.edit().putStringSet("historyRooms", ids.intersect(enabled))
+                        .putString("session", UUID.randomUUID().toString()).remove("last").apply()
+                    checkNow()
+                }
+            }
             option("Vérifier maintenant") { checkNow() }
             option("Coller une demande de secours") {
                 val field = EditText(this).apply { hint = "Demande JSON de recherche"; maxLines = 5 }
@@ -229,12 +238,13 @@ class MainActivity : AppCompatActivity() {
                         val q = runCatching { org.json.JSONObject(field.text.toString()) }.getOrNull()
                         val room = allRooms.firstOrNull { it.roomId == q?.optString("roomId") && it.roomId in enabled }
                         val days = q?.optInt("days", 0) ?: 0
-                        if (room == null || q == null || days !in 1..90 || q.optString("action") != "search" ||
+                        val history = q?.optString("action") == "history"
+                        if (room == null || q == null || (!history && (days !in 1..90 || q.optString("action") != "search")) ||
                             !q.optString("id").matches(Regex("[A-Za-z0-9_-]{1,80}")) || q.toString().toByteArray().size > 3000) {
                             toast("Demande invalide ou salon non autorisé.")
                         } else {
                             AlertDialog.Builder(this).setTitle("Confirmer l’export Drive")
-                                .setMessage("${room.title} · ${room.protocol}\n${room.roomId}\n$days jours · filtre « ${q.optString("term")} »\nLa réponse Drive sera remplacée.")
+                                .setMessage("${room.title} · ${room.protocol}\n${room.roomId}\n${if (history) "Historique complet · contexte ±${q.optInt("context", 2)}" else "$days jours"} · filtre « ${q.optString("term")} »\nLa réponse Drive sera remplacée.")
                                 .setNegativeButton("Annuler", null).setPositiveButton("Exporter") { _, _ ->
                                     val data = Data.Builder().putString("manual", q.toString()).putString("session", p.getString("session", null)).build()
                                     wm.enqueueUniqueWork(DriveWorker.ONCE, androidx.work.ExistingWorkPolicy.REPLACE,

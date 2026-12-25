@@ -11,8 +11,8 @@ android {
         applicationId = "fr.dreadaxe.beeperveille"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.4.3"
+        versionCode = 20
+        versionName = "0.4.4"
     }
 
     buildFeatures { viewBinding = true }
@@ -25,9 +25,14 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    dependsOn("testReleaseUnitTest")
 }
